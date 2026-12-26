@@ -1,6 +1,6 @@
 [package]
 name = "nexshell"
-version = "1.2.3"
+version = "1.0.0"
 description = "NexShell — Modern cross-platform SSH, SFTP & RDP desktop client built with Rust"
 authors = ["Aminsadr854"]
 edition = "2021"
