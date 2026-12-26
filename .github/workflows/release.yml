@@ -1,0 +1,86 @@
+name: Release (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+            label: macos-arm64
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+            label: macos-x64
+          - platform: windows-latest
+            args: --target x86_64-pc-windows-msvc
+            label: windows-x64
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.label == 'macos-arm64' && 'aarch64-apple-darwin' || (matrix.label == 'macos-x64' && 'x86_64-apple-darwin' || 'x86_64-pc-windows-msvc') }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: "-"
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: NexShell ${{ github.ref_name }}
+          releaseBody: See the assets below to download NexShell for macOS (Apple Silicon / Intel) and Windows.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Package macOS .app.tar.gz for atomic auto-updates
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          APP_DIR=$(find src-tauri/target -maxdepth 6 -name "NexShell.app" -type d | head -n 1)
+          if [ -n "$APP_DIR" ]; then
+            OUT="NexShell-${{ github.ref_name }}-${{ matrix.label }}.app.tar.gz"
+            tar -czf "$OUT" -C "$(dirname "$APP_DIR")" "NexShell.app"
+            shasum -a 256 "$OUT" > "${OUT}.sha256"
+            gh release upload "${{ github.ref_name }}" "$OUT" "${OUT}.sha256" --clobber
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Windows SHA-256 checksums
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path src-tauri/target -Recurse -Include *.exe,*.msi | Where-Object { $_.FullName -match 'bundle' }
+          if ($files) {
+            $lines = foreach ($f in $files) {
+              $h = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower()
+              "$h  $($f.Name)"
+            }
+            $out = "SHA256SUMS-${{ matrix.label }}.txt"
+            $lines | Out-File -Encoding ascii $out
+            gh release upload "${{ github.ref_name }}" $out --clobber
+          }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
