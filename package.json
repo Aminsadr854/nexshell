@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "install:mac": "CARGO_TARGET_DIR=$HOME/.cache/nexshell-target APPLE_SIGNING_IDENTITY=- npx tauri build --bundles app --target aarch64-apple-darwin && rm -rf /Applications/NexShell.app && cp -R $HOME/.cache/nexshell-target/aarch64-apple-darwin/release/bundle/macos/NexShell.app /Applications/NexShell.app"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

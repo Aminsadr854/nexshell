@@ -69,10 +69,11 @@ impl VaultManager {
         let mut guard = self.inner.write().await;
 
         if !self.vault_path.exists() {
-            // Fresh install: auto-generate a strong random key protected by OS Keychain
+            // Fresh install: auto-generate a strong random 256-bit key stored in user-only (0600) keyfile
+            // so ad-hoc signed macOS updates don't trigger Keychain cdhash ACL lockouts.
             let mut key = [0u8; 32];
             rand::rngs::OsRng.fill_bytes(&mut key);
-            let _ = store_keychain_secret(&B64.encode(key));
+            write_fallback_key(&self.vault_path, &key)?;
 
             let default_data = VaultData::default();
             save_encrypted_file(&self.vault_path, &default_data, &key, false, None)?;
@@ -95,26 +96,27 @@ impl VaultManager {
         guard.has_master_password = env.has_master_password;
 
         if !env.has_master_password {
-            // Try unlocking seamlessly with OS Keychain key
+            // 1. Prefer user-only (0600) local keyfile so app updates never hit macOS Keychain cdhash ACL prompts
+            if let Ok(key) = read_fallback_key(&self.vault_path) {
+                if let Ok(data) = decrypt_envelope(&env, &key) {
+                    guard.data = Some(data);
+                    guard.derived_key = Some(key);
+                    return Ok(self.build_status(&guard));
+                }
+            }
+            // 2. Seamless one-time migration from v1.0.0 Keychain-only vault
             if let Ok(secret_b64) = read_keychain_secret() {
                 if let Ok(key_bytes) = B64.decode(secret_b64.trim()) {
                     if key_bytes.len() == 32 {
                         let mut key = [0u8; 32];
                         key.copy_from_slice(&key_bytes);
                         if let Ok(data) = decrypt_envelope(&env, &key) {
+                            let _ = write_fallback_key(&self.vault_path, &key);
                             guard.data = Some(data);
                             guard.derived_key = Some(key);
                             return Ok(self.build_status(&guard));
                         }
                     }
-                }
-            }
-            // Fallback keyfile for environments without a working keychain daemon
-            if let Ok(key) = read_fallback_key(&self.vault_path) {
-                if let Ok(data) = decrypt_envelope(&env, &key) {
-                    guard.data = Some(data);
-                    guard.derived_key = Some(key);
-                    return Ok(self.build_status(&guard));
                 }
             }
         }
@@ -183,12 +185,11 @@ impl VaultManager {
                 guard.has_master_password = true;
             }
             None => {
-                // Switch back to seamless OS Keychain protection
+                // Switch back to seamless auto-unlock using 0600-protected keyfile
                 let mut key = [0u8; 32];
                 rand::rngs::OsRng.fill_bytes(&mut key);
-                if store_keychain_secret(&B64.encode(key)).is_err() {
-                    write_fallback_key(&self.vault_path, &key)?;
-                }
+                write_fallback_key(&self.vault_path, &key)?;
+                let _ = delete_keychain_secret();
                 save_encrypted_file(&self.vault_path, &data, &key, false, None)?;
                 guard.derived_key = Some(key);
                 guard.has_master_password = false;
@@ -240,9 +241,7 @@ impl VaultManager {
         )?;
 
         if !has_mp {
-            if store_keychain_secret(&B64.encode(key)).is_err() {
-                let _ = write_fallback_key(&self.vault_path, &key);
-            }
+            let _ = write_fallback_key(&self.vault_path, &key);
         }
 
         Ok(result)
@@ -378,12 +377,6 @@ fn save_encrypted_file(
         let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
     }
     fs::rename(&tmp_path, path)?;
-    Ok(())
-}
-
-fn store_keychain_secret(secret: &str) -> Result<()> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)?;
-    entry.set_password(secret)?;
     Ok(())
 }
 
