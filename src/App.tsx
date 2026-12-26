@@ -62,7 +62,7 @@ import type {
 export default function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vault, setVault] = useState<VaultData | null>(null);
-  const [appVersion, setAppVersion] = useState("1.2.1");
+  const [appVersion, setAppVersion] = useState("1.2.2");
 
   const [dockNav, setDockNav] = useState<NavSection>("hosts");
   const [nav, setNav] = useState<NavSection>("hosts");

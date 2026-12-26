@@ -127,7 +127,7 @@ export const SettingsView: React.FC<Props> = ({
         <div>
           <h1 className="text-lg font-bold text-white tracking-tight">Settings</h1>
           <p className="text-xs text-slate-300/75 mt-0.5">
-            Terminal preferences, encrypted vault, and serverless GitHub Releases auto-updater
+            Terminal preferences, encrypted vault, and application updates
           </p>
         </div>
         <GlassButton
@@ -144,7 +144,7 @@ export const SettingsView: React.FC<Props> = ({
 
       <div className="flex-1 overflow-y-auto p-6 pb-28">
         <div className="space-y-6 max-w-4xl mx-auto text-xs">
-          {/* Serverless GitHub Releases Auto-Updater */}
+          {/* Software Updates */}
           <section className="nx-panel rounded-[24px] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3">
@@ -153,11 +153,10 @@ export const SettingsView: React.FC<Props> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-white">
-                    Serverless Auto-Updates (GitHub Releases)
+                    Software Updates
                   </h2>
                   <p className="text-[11px] text-slate-300/75 mt-0.5">
-                    Checks GitHub Releases directly when online — zero server required.
-                    Installed: <span className="font-mono text-white">v{appVersion}</span>
+                    Installed version: <span className="font-mono text-white">v{appVersion}</span>
                   </p>
                 </div>
               </div>
@@ -186,49 +185,14 @@ export const SettingsView: React.FC<Props> = ({
                     updater: { ...draft.updater, autoCheck: checked },
                   })
                 }
-                label="Automatically check GitHub Releases on launch"
-                description="Shows an update banner whenever a newer release is published"
+                label="Automatically check for updates on launch"
+                description="Shows an update banner whenever a newer version is available"
               />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block text-slate-300 font-medium">GitHub Owner</label>
-                <GlassInput
-                  size="md"
-                  value={draft.updater.githubOwner}
-                  onValueChange={(val) =>
-                    setDraft({
-                      ...draft,
-                      updater: { ...draft.updater, githubOwner: val },
-                    })
-                  }
-                  inputClassName="font-mono"
-                  className="!w-full"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-slate-300 font-medium">
-                  GitHub Repo
-                </label>
-                <GlassInput
-                  size="md"
-                  value={draft.updater.githubRepo}
-                  onValueChange={(val) =>
-                    setDraft({
-                      ...draft,
-                      updater: { ...draft.updater, githubRepo: val },
-                    })
-                  }
-                  inputClassName="font-mono"
-                  className="!w-full"
-                />
-              </div>
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-slate-300 font-medium">
-                Optional GitHub Token (Read-Only PAT for private repositories)
+                Access Token (Optional)
               </label>
               <GlassInput
                 size="md"
@@ -240,7 +204,7 @@ export const SettingsView: React.FC<Props> = ({
                     updater: { ...draft.updater, githubToken: val || null },
                   })
                 }
-                placeholder="github_pat_... (stored encrypted in your local vault)"
+                placeholder="Optional private access token (stored encrypted in your vault)"
                 inputClassName="font-mono"
                 className="!w-full"
               />

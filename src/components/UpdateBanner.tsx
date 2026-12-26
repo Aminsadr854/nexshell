@@ -1,10 +1,8 @@
 import React, { useState } from "react";
-import { open } from "@tauri-apps/plugin-shell";
 import {
   ChevronDown,
   ChevronUp,
   Download,
-  ExternalLink,
   X,
 } from "lucide-react";
 import { formatBytes } from "../api";
@@ -57,19 +55,14 @@ export const UpdateBanner: React.FC<Props> = ({
         <div className="flex items-center gap-2.5">
           <GlassButtonGroup size="sm" aria-label="Update details">
             {updateInfo.releaseNotes && (
-              <GlassButtonGroupItem onClick={() => setExpanded((v) => !v)}>
-                {expanded ? <ChevronUp /> : <ChevronDown />}
-                Notes
-              </GlassButtonGroupItem>
+              <>
+                <GlassButtonGroupItem onClick={() => setExpanded((v) => !v)}>
+                  {expanded ? <ChevronUp /> : <ChevronDown />}
+                  Notes
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+              </>
             )}
-            <GlassButtonGroupItem
-              aria-label="View release on GitHub"
-              reveal="GitHub"
-              onClick={() => open(updateInfo.htmlUrl).catch(() => {})}
-            >
-              <ExternalLink />
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
             <GlassButtonGroupItem onClick={onSkip}>Skip</GlassButtonGroupItem>
             <GlassButtonGroupItem aria-label="Dismiss banner" onClick={onDismiss}>
               <X />

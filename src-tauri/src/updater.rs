@@ -165,7 +165,7 @@ pub async fn check_for_updates(settings: &UpdaterSettings) -> UpdateInfo {
     let owner = settings.github_owner.trim();
     let repo = settings.github_repo.trim();
     if owner.is_empty() || repo.is_empty() {
-        return base_err("GitHub repository owner/name is not configured".into(), false);
+        return base_err("Update source is not configured.".into(), false);
     }
 
     let url = if settings.include_prereleases {
@@ -178,7 +178,7 @@ pub async fn check_for_updates(settings: &UpdaterSettings) -> UpdateInfo {
         Ok(r) => r,
         Err(e) => {
             // Offline or DNS unreachable: fail gracefully without scaring user
-            return base_err(format!("Unable to reach GitHub (offline or network error): {e}"), false);
+            return base_err(format!("Unable to check for updates (offline or network error): {e}"), false);
         }
     };
 
@@ -190,31 +190,31 @@ pub async fn check_for_updates(settings: &UpdaterSettings) -> UpdateInfo {
             .map(|t| !t.trim().is_empty())
             .unwrap_or(false);
         let msg = if !has_token {
-            "No public releases found (if your repository is private, add a read-only GitHub Token in Settings → Updates, or point to a public releases repo).".to_string()
+            "No public updates available. If using a private channel, add an access token in Settings → Software Updates.".to_string()
         } else if status.as_u16() == 404 {
-            "No published releases found on GitHub yet. Push a git tag (e.g. v1.0.1) to publish your first release.".to_string()
+            "No published updates found yet.".to_string()
         } else {
-            format!("GitHub API rejected request (HTTP {status}). Verify your GitHub token has 'Contents: Read' permission.")
+            format!("Update check rejected (HTTP {status}). Verify your access token.")
         };
         return base_err(msg, !has_token);
     }
 
     if !status.is_success() {
-        return base_err(format!("GitHub API error: HTTP {status}"), false);
+        return base_err(format!("Update check failed: HTTP {status}"), false);
     }
 
     let release: GitHubRelease = if settings.include_prereleases {
         match resp.json::<Vec<GitHubRelease>>().await {
             Ok(list) => match list.into_iter().find(|r| !r.draft) {
                 Some(r) => r,
-                None => return base_err("No published releases available yet.".into(), false),
+                None => return base_err("No published updates available yet.".into(), false),
             },
-            Err(e) => return base_err(format!("Invalid GitHub releases response: {e}"), false),
+            Err(e) => return base_err(format!("Invalid update response: {e}"), false),
         }
     } else {
         match resp.json::<GitHubRelease>().await {
             Ok(r) => r,
-            Err(e) => return base_err(format!("Invalid GitHub release JSON: {e}"), false),
+            Err(e) => return base_err(format!("Invalid update response: {e}"), false),
         }
     };
 
