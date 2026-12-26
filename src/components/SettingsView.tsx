@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Download,
-  Droplets,
   Lock,
   Palette,
   RefreshCw,
@@ -13,15 +12,13 @@ import {
 } from "lucide-react";
 import { api, TERMINAL_THEMES } from "../api";
 import type { AppSettings, UpdateInfo, VaultStatus } from "../types";
+import { FrostedSwitch } from "./FrostedSwitch";
 import {
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassTabs,
-  type GlassSurface,
 } from "./liquid-glass";
-import { Switch } from "./liquid-glass/controls/Switch";
 import { GlassInput } from "./liquid-glass/glass-input";
 import { GlassSelect } from "./liquid-glass/glass-select";
 
@@ -29,8 +26,6 @@ interface Props {
   settings: AppSettings;
   vaultStatus: VaultStatus;
   appVersion: string;
-  glassSurface: GlassSurface;
-  onGlassSurfaceChange: (surface: GlassSurface) => void;
   checkingUpdate: boolean;
   updateResult: UpdateInfo | null;
   onSaveSettings: (settings: AppSettings) => void;
@@ -49,8 +44,6 @@ export const SettingsView: React.FC<Props> = ({
   settings,
   vaultStatus,
   appVersion,
-  glassSurface,
-  onGlassSurfaceChange,
   checkingUpdate,
   updateResult,
   onSaveSettings,
@@ -134,7 +127,7 @@ export const SettingsView: React.FC<Props> = ({
         <div>
           <h1 className="text-lg font-bold text-white tracking-tight">Settings</h1>
           <p className="text-xs text-slate-300/75 mt-0.5">
-            Liquid Glass material, terminal preferences, encrypted vault, and GitHub Releases updater
+            Terminal preferences, encrypted vault, and serverless GitHub Releases auto-updater
           </p>
         </div>
         <GlassButton
@@ -151,76 +144,6 @@ export const SettingsView: React.FC<Props> = ({
 
       <div className="flex-1 overflow-y-auto p-6 pb-28">
         <div className="space-y-6 max-w-4xl mx-auto text-xs">
-          {/* Liquid Glass Material Switcher */}
-          <section className="nx-panel rounded-[24px] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-300">
-                  <Droplets className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-white">
-                    Liquid Glass Surface
-                  </h2>
-                  <p className="text-[11px] text-slate-300/75 mt-0.5">
-                    Real-time WebGL2 refraction material applied across buttons, dock, tabs, and dialogs
-                  </p>
-                </div>
-              </div>
-
-              <GlassTabs<GlassSurface>
-                aria-label="Liquid Glass Surface"
-                size="md"
-                value={glassSurface}
-                onValueChange={onGlassSurfaceChange}
-                options={[
-                  { value: "hybrid", label: "Hybrid" },
-                  { value: "liquid", label: "Liquid" },
-                  { value: "frosted", label: "Frosted" },
-                ]}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px] text-slate-300/80">
-              <div
-                className={`rounded-2xl p-3 border transition ${
-                  glassSurface === "hybrid"
-                    ? "bg-indigo-500/15 border-indigo-400/40 text-white"
-                    : "bg-white/[0.03] border-white/[0.07]"
-                }`}
-              >
-                <div className="font-semibold text-white">Hybrid (Default)</div>
-                <p className="mt-0.5 opacity-80">
-                  Frosted glass body paired with a bright pointer-tracking specular rim.
-                </p>
-              </div>
-              <div
-                className={`rounded-2xl p-3 border transition ${
-                  glassSurface === "liquid"
-                    ? "bg-sky-500/15 border-sky-400/40 text-white"
-                    : "bg-white/[0.03] border-white/[0.07]"
-                }`}
-              >
-                <div className="font-semibold text-white">Liquid</div>
-                <p className="mt-0.5 opacity-80">
-                  Crystal-clear optical glass with deep rim refraction and specular edge bend.
-                </p>
-              </div>
-              <div
-                className={`rounded-2xl p-3 border transition ${
-                  glassSurface === "frosted"
-                    ? "bg-purple-500/15 border-purple-400/40 text-white"
-                    : "bg-white/[0.03] border-white/[0.07]"
-                }`}
-              >
-                <div className="font-semibold text-white">Frosted</div>
-                <p className="mt-0.5 opacity-80">
-                  Soft milky translucent glass inspired by visionOS & macOS Sequoia.
-                </p>
-              </div>
-            </div>
-          </section>
-
           {/* Serverless GitHub Releases Auto-Updater */}
           <section className="nx-panel rounded-[24px] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -254,8 +177,7 @@ export const SettingsView: React.FC<Props> = ({
             </div>
 
             <div className="pt-1">
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#6366f1"
                 checked={draft.updater.autoCheck}
                 onChange={(checked) =>
@@ -325,8 +247,7 @@ export const SettingsView: React.FC<Props> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#6366f1"
                 checked={draft.updater.includePrereleases}
                 onChange={(checked) =>
@@ -451,8 +372,7 @@ export const SettingsView: React.FC<Props> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#38bdf8"
                 checked={draft.terminal.copyOnSelect}
                 onChange={(checked) =>
@@ -463,8 +383,7 @@ export const SettingsView: React.FC<Props> = ({
                 }
                 label="Copy on select"
               />
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#38bdf8"
                 checked={draft.terminal.rightClickPaste}
                 onChange={(checked) =>
@@ -475,8 +394,7 @@ export const SettingsView: React.FC<Props> = ({
                 }
                 label="Right-click paste"
               />
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#6366f1"
                 checked={draft.showServerTelemetry}
                 onChange={(checked) =>
@@ -484,8 +402,7 @@ export const SettingsView: React.FC<Props> = ({
                 }
                 label="Live server telemetry bar (CPU / RAM / Disk)"
               />
-              <Switch
-                size="sm"
+              <FrostedSwitch
                 color="#10b981"
                 checked={draft.verifyHostKeys}
                 onChange={(checked) =>

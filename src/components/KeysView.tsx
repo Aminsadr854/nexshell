@@ -20,14 +20,7 @@ import type {
   KnownHostEntry,
   SshKeyEntry,
 } from "../types";
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassCard,
-  GlassTabs,
-} from "./liquid-glass";
+import { GlassButton, GlassCard, GlassTabs } from "./liquid-glass";
 import { GlassSelect } from "./liquid-glass/glass-select";
 
 interface Props {
@@ -227,40 +220,38 @@ export const KeysView: React.FC<Props> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <GlassButton
-                        material="tinted"
-                        size="sm"
-                        icon={<Send />}
-                        iconPosition="start"
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
                         onClick={() => {
                           setDeployKey(k);
                           setDeployHostId(sshHosts[0]?.id || "");
                         }}
-                        className="bg-indigo-600 text-white"
+                        className="nx-pill-btn !border-transparent !bg-indigo-600/90 hover:!bg-indigo-500 text-white"
                       >
+                        <Send className="w-3 h-3" />
                         Deploy
-                      </GlassButton>
-                      <GlassButtonGroup size="sm" aria-label={`Key ${k.name} actions`}>
-                        <GlassButtonGroupItem
-                          onClick={() => {
-                            writeText(k.publicKey)
-                              .then(() => onNotify("success", "Public key copied"))
-                              .catch(() => {});
-                          }}
-                        >
-                          <Copy />
-                          Copy Pub
-                        </GlassButtonGroupItem>
-                        <GlassButtonGroupSeparator />
-                        <GlassButtonGroupItem
-                          aria-label="Delete key"
-                          onClick={() => onDeleteKey(k.id)}
-                          className="text-rose-300"
-                        >
-                          <Trash2 />
-                        </GlassButtonGroupItem>
-                      </GlassButtonGroup>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          writeText(k.publicKey)
+                            .then(() => onNotify("success", "Public key copied"))
+                            .catch(() => {});
+                        }}
+                        className="nx-pill-btn"
+                      >
+                        <Copy className="w-3 h-3" />
+                        Copy Pub
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete key"
+                        onClick={() => onDeleteKey(k.id)}
+                        className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-black/40 border border-white/[0.08] font-mono text-[10px] text-slate-300/80 break-all">
@@ -299,13 +290,14 @@ export const KeysView: React.FC<Props> = ({
                       {id.username} • {id.authMethod}
                     </div>
                   </div>
-                  <GlassButton
-                    size="sm"
-                    icon={<Trash2 />}
+                  <button
+                    type="button"
                     aria-label={`Delete ${id.name}`}
                     onClick={() => onDeleteIdentity(id.id)}
-                    className="w-8 !px-0 text-rose-300"
-                  />
+                    className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))
             )}
@@ -343,13 +335,14 @@ export const KeysView: React.FC<Props> = ({
                       {kh.fingerprint}
                     </div>
                   </div>
-                  <GlassButton
-                    size="sm"
-                    icon={<Trash2 />}
+                  <button
+                    type="button"
                     aria-label={`Remove ${kh.hostPort}`}
                     onClick={() => onDeleteKnownHost(kh.id)}
-                    className="w-8 !px-0 text-rose-300 shrink-0"
-                  />
+                    className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ))
             )}

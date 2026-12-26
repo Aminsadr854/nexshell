@@ -361,56 +361,59 @@ export const HostsView: React.FC<Props> = ({
                     </div>
 
                     <div
-                      className="flex items-center gap-2 shrink-0"
+                      className="flex items-center gap-1.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <GlassButton
-                        material="tinted"
-                        size="sm"
+                      <button
+                        type="button"
                         onClick={() => onConnect(host)}
-                        className={
+                        className={`nx-pill-btn !border-transparent text-white ${
                           host.protocol === "rdp"
-                            ? "bg-purple-600 text-white"
-                            : "bg-indigo-600 text-white"
-                        }
+                            ? "!bg-purple-600/90 hover:!bg-purple-500"
+                            : "!bg-indigo-600/90 hover:!bg-indigo-500"
+                        }`}
                       >
                         Connect
-                      </GlassButton>
+                      </button>
 
-                      <GlassButtonGroup size="sm" aria-label={`Actions for ${host.name}`}>
-                        {host.protocol === "ssh" && (
-                          <GlassButtonGroupItem
-                            aria-label="Open Dual-Pane SFTP"
-                            title="Open Dual-Pane SFTP"
-                            onClick={() => onOpenSftp(host)}
-                          >
-                            <FolderOpen className="text-sky-300" />
-                          </GlassButtonGroupItem>
-                        )}
-                        <GlassButtonGroupItem
-                          aria-label="Edit host"
-                          title="Edit host"
-                          onClick={() => onEditHost(host)}
+                      {host.protocol === "ssh" && (
+                        <button
+                          type="button"
+                          aria-label="Open Dual-Pane SFTP"
+                          title="Open Dual-Pane SFTP"
+                          onClick={() => onOpenSftp(host)}
+                          className="nx-pill-icon !text-sky-300"
                         >
-                          <Edit3 />
-                        </GlassButtonGroupItem>
-                        <GlassButtonGroupItem
-                          aria-label="Duplicate host"
-                          title="Duplicate host"
-                          onClick={() => onDuplicateHost(host)}
-                        >
-                          <Copy />
-                        </GlassButtonGroupItem>
-                        <GlassButtonGroupSeparator />
-                        <GlassButtonGroupItem
-                          aria-label="Delete host"
-                          title="Delete host"
-                          onClick={() => onDeleteHost(host.id)}
-                          className="text-rose-300"
-                        >
-                          <Trash2 />
-                        </GlassButtonGroupItem>
-                      </GlassButtonGroup>
+                          <FolderOpen className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Edit host"
+                        title="Edit host"
+                        onClick={() => onEditHost(host)}
+                        className="nx-pill-icon"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Duplicate host"
+                        title="Duplicate host"
+                        onClick={() => onDuplicateHost(host)}
+                        className="nx-pill-icon"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete host"
+                        title="Delete host"
+                        onClick={() => onDeleteHost(host.id)}
+                        className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>

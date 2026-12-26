@@ -2,14 +2,8 @@ import React, { useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Code2, Copy, Edit3, Play, Plus, Trash2, X } from "lucide-react";
 import type { SnippetEntry } from "../types";
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassCard,
-} from "./liquid-glass";
-import { Switch } from "./liquid-glass/controls/Switch";
+import { FrostedSwitch } from "./FrostedSwitch";
+import { GlassButton, GlassCard } from "./liquid-glass";
 
 interface Props {
   snippets: SnippetEntry[];
@@ -108,48 +102,48 @@ export const SnippetsView: React.FC<Props> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {hasActiveTerminal && (
-                      <GlassButton
-                        material="tinted"
-                        size="sm"
-                        icon={<Play />}
-                        iconPosition="start"
+                      <button
+                        type="button"
                         onClick={() => onRun(s)}
-                        className="bg-emerald-600 text-white"
+                        className="nx-pill-btn !border-transparent !bg-emerald-600/90 hover:!bg-emerald-500 text-white"
                       >
+                        <Play className="w-3 h-3" />
                         Run
-                      </GlassButton>
+                      </button>
                     )}
-                    <GlassButtonGroup size="sm" aria-label={`Snippet ${s.name} actions`}>
-                      <GlassButtonGroupItem
-                        aria-label="Copy command"
-                        title="Copy command"
-                        onClick={() => {
-                          writeText(s.command)
-                            .then(() => onNotify("success", "Command copied"))
-                            .catch(() => {});
-                        }}
-                      >
-                        <Copy />
-                      </GlassButtonGroupItem>
-                      <GlassButtonGroupItem
-                        aria-label="Edit snippet"
-                        title="Edit snippet"
-                        onClick={() => setEditing(structuredClone(s))}
-                      >
-                        <Edit3 />
-                      </GlassButtonGroupItem>
-                      <GlassButtonGroupSeparator />
-                      <GlassButtonGroupItem
-                        aria-label="Delete snippet"
-                        title="Delete snippet"
-                        onClick={() => onDelete(s.id)}
-                        className="text-rose-300"
-                      >
-                        <Trash2 />
-                      </GlassButtonGroupItem>
-                    </GlassButtonGroup>
+                    <button
+                      type="button"
+                      aria-label="Copy command"
+                      title="Copy command"
+                      onClick={() => {
+                        writeText(s.command)
+                          .then(() => onNotify("success", "Command copied"))
+                          .catch(() => {});
+                      }}
+                      className="nx-pill-icon"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Edit snippet"
+                      title="Edit snippet"
+                      onClick={() => setEditing(structuredClone(s))}
+                      className="nx-pill-icon"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete snippet"
+                      title="Delete snippet"
+                      onClick={() => onDelete(s.id)}
+                      className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
 
@@ -234,8 +228,7 @@ export const SnippetsView: React.FC<Props> = ({
                     className="w-full px-3 py-2.5 rounded-xl nx-field text-sky-300 font-mono"
                   />
                 </div>
-                <Switch
-                  size="sm"
+                <FrostedSwitch
                   color="#6366f1"
                   checked={editing.autoEnter}
                   onChange={(checked) => setEditing({ ...editing, autoEnter: checked })}

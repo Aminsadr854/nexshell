@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Code2,
@@ -35,7 +35,7 @@ import {
   GlassButton,
   GlassCard,
   GlassSurfaceProvider,
-  type GlassSurface,
+  setGlassTempo,
 } from "./components/liquid-glass";
 import {
   GlassTabBar,
@@ -59,25 +59,16 @@ import type {
   WorkspaceTab,
 } from "./types";
 
-const SURFACE_STORAGE_KEY = "nexshell:glass-surface";
-
-function readStoredSurface(): GlassSurface {
-  try {
-    const val = localStorage.getItem(SURFACE_STORAGE_KEY);
-    if (val === "hybrid" || val === "liquid" || val === "frosted") return val;
-  } catch {
-    // ignore storage restrictions
-  }
-  return "hybrid";
-}
-
 export default function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vault, setVault] = useState<VaultData | null>(null);
-  const [appVersion, setAppVersion] = useState("1.2.0");
-  const [glassSurface, setGlassSurface] = useState<GlassSurface>(readStoredSurface);
+  const [appVersion, setAppVersion] = useState("1.2.1");
 
+  const [dockNav, setDockNav] = useState<NavSection>("hosts");
   const [nav, setNav] = useState<NavSection>("hosts");
+  const [mountedViews, setMountedViews] = useState<Set<NavSection>>(
+    () => new Set<NavSection>(["hosts"])
+  );
   const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [sftpLinkMap, setSftpLinkMap] = useState<Record<string, string>>({});
@@ -95,13 +86,35 @@ export default function App() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [settingsUpdateResult, setSettingsUpdateResult] = useState<UpdateInfo | null>(null);
 
-  const handleSurfaceChange = useCallback((next: GlassSurface) => {
-    setGlassSurface(next);
-    try {
-      localStorage.setItem(SURFACE_STORAGE_KEY, next);
-    } catch {
-      // ignore
-    }
+  // Use snappy native-like glass motion tempo globally
+  useEffect(() => {
+    setGlassTempo("quick");
+  }, []);
+
+  // Pre-mount lightweight dashboard views during idle time so every tab switch is <1ms
+  useEffect(() => {
+    if (!vault) return;
+    const timer = window.setTimeout(() => {
+      startTransition(() => {
+        setMountedViews(
+          new Set<NavSection>(["hosts", "tunnels", "snippets", "keys", "settings"])
+        );
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [vault]);
+
+  const navigateTo = useCallback((next: NavSection) => {
+    setDockNav(next);
+    startTransition(() => {
+      setMountedViews((prev) => {
+        if (prev.has(next)) return prev;
+        const copy = new Set(prev);
+        copy.add(next);
+        return copy;
+      });
+      setNav(next);
+    });
   }, []);
 
   // Official Liquid Glass toast notifications
@@ -179,7 +192,7 @@ export default function App() {
         const idx = parseInt(key, 10) - 1;
         if (sectionOrder[idx]) {
           e.preventDefault();
-          setNav(sectionOrder[idx]);
+          navigateTo(sectionOrder[idx]);
         }
       }
     };
@@ -210,7 +223,7 @@ export default function App() {
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(tabId);
-    setNav("workspace");
+    navigateTo("workspace");
   };
 
   const openSftpTab = (host: HostEntry, existingSshSessionId?: string) => {
@@ -229,7 +242,7 @@ export default function App() {
     }
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(tabId);
-    setNav("workspace");
+    navigateTo("workspace");
   };
 
   const openLocalTerminal = () => {
@@ -244,7 +257,7 @@ export default function App() {
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(tabId);
-    setNav("workspace");
+    navigateTo("workspace");
   };
 
   const closeTab = (tabId: string) => {
@@ -254,7 +267,7 @@ export default function App() {
       if (activeTabId === tabId) {
         const replacement = next[Math.min(idx, next.length - 1)]?.id || null;
         setActiveTabId(replacement);
-        if (!replacement) setNav("hosts");
+        if (!replacement) navigateTo("hosts");
       }
       return next;
     });
@@ -317,7 +330,7 @@ export default function App() {
     call
       .then(() => {
         setActiveTabId(target.id);
-        setNav("workspace");
+        navigateTo("workspace");
         notify("success", "Snippet executed", snippet.name);
       })
       .catch((e) => notify("error", "Snippet failed", String(e)));
@@ -463,7 +476,7 @@ export default function App() {
 
   if (!vaultStatus) {
     return (
-      <GlassSurfaceProvider surface={glassSurface}>
+      <GlassSurfaceProvider surface="frosted">
         <div className="relative h-screen w-screen flex items-center justify-center overflow-hidden">
           <AmbientBackdrop />
           <GlassCard className="relative z-10 px-6 py-4 rounded-3xl text-xs text-slate-200 flex items-center gap-3">
@@ -478,7 +491,7 @@ export default function App() {
 
   if (vaultStatus.locked || !vault) {
     return (
-      <GlassSurfaceProvider surface={glassSurface}>
+      <GlassSurfaceProvider surface="frosted">
         <VaultLockScreen
           onUnlock={async (pw) => {
             const data = await api.vaultUnlock(pw);
@@ -536,7 +549,7 @@ export default function App() {
   const showFloatingDock = !(nav === "workspace" && tabs.length > 0);
 
   return (
-    <GlassSurfaceProvider surface={glassSurface}>
+    <GlassSurfaceProvider surface="frosted">
       <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden">
         {/* Living Deep-Cosmos Aurora Backdrop behind translucent panels */}
         <AmbientBackdrop />
@@ -549,7 +562,7 @@ export default function App() {
           {/* Brand Pill — clicks back to Hosts Dashboard */}
           <button
             type="button"
-            onClick={() => setNav("hosts")}
+            onClick={() => navigateTo("hosts")}
             className="flex items-center gap-2 pr-3 pl-1.5 py-1 rounded-full hover:bg-white/[0.06] transition shrink-0 no-drag cursor-pointer"
             title="NexShell Dashboard (⌘1)"
           >
@@ -571,7 +584,7 @@ export default function App() {
                 size="sm"
                 icon={<LayoutGrid />}
                 iconPosition="start"
-                onClick={() => setNav("hosts")}
+                onClick={() => navigateTo("hosts")}
                 title="Back to Hosts & Dock (⌘1)"
               >
                 Hub
@@ -588,7 +601,7 @@ export default function App() {
                   key={tab.id}
                   onClick={() => {
                     setActiveTabId(tab.id);
-                    setNav("workspace");
+                    navigateTo("workspace");
                   }}
                   className={`group flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] max-w-[205px] cursor-pointer transition border ${
                     isActive
@@ -680,105 +693,114 @@ export default function App() {
           />
         )}
 
-        {/* Main Viewport — Keep Workspace Tabs mounted so SSH/RDP sessions stay alive! */}
+        {/* Main Viewport — Keep dashboard & workspace tabs mounted so tab switching is instant (<1ms) */}
         <main className="relative z-10 flex-1 min-w-0 min-h-0 overflow-hidden">
-          {nav === "hosts" && (
-            <HostsView
-              hosts={vault.hosts}
-              onNewHost={(protocol) => setEditingHost(createEmptyHost(protocol))}
-              onEditHost={(h) => setEditingHost(structuredClone(h))}
-              onDuplicateHost={handleDuplicateHost}
-              onDeleteHost={handleDeleteHost}
-              onToggleFavorite={async (h) => {
-                setVault(await api.saveHost({ ...h, favorite: !h.favorite }));
-              }}
-              onConnect={openHostConnection}
-              onOpenSftp={(h) => openSftpTab(h)}
-              onImportSshConfig={handleImportSshConfig}
-              onOpenLocalTerminal={openLocalTerminal}
-            />
+          {mountedViews.has("hosts") && (
+            <div className={nav === "hosts" ? "h-full" : "hidden"}>
+              <HostsView
+                hosts={vault.hosts}
+                onNewHost={(protocol) => setEditingHost(createEmptyHost(protocol))}
+                onEditHost={(h) => setEditingHost(structuredClone(h))}
+                onDuplicateHost={handleDuplicateHost}
+                onDeleteHost={handleDeleteHost}
+                onToggleFavorite={async (h) => {
+                  setVault(await api.saveHost({ ...h, favorite: !h.favorite }));
+                }}
+                onConnect={openHostConnection}
+                onOpenSftp={(h) => openSftpTab(h)}
+                onImportSshConfig={handleImportSshConfig}
+                onOpenLocalTerminal={openLocalTerminal}
+              />
+            </div>
           )}
 
-          {nav === "tunnels" && (
-            <TunnelsView
-              rules={vault.portForwards}
-              hosts={vault.hosts}
-              onSaveRule={async (rule: PortForwardRule) => {
-                setVault(await api.savePortForward(rule));
-                notify("success", "Tunnel saved", rule.name);
-              }}
-              onDeleteRule={async (id) => {
-                setVault(await api.deletePortForward(id));
-                notify("info", "Tunnel deleted");
-              }}
-              onNotify={notify}
-            />
+          {mountedViews.has("tunnels") && (
+            <div className={nav === "tunnels" ? "h-full" : "hidden"}>
+              <TunnelsView
+                active={nav === "tunnels"}
+                rules={vault.portForwards}
+                hosts={vault.hosts}
+                onSaveRule={async (rule: PortForwardRule) => {
+                  setVault(await api.savePortForward(rule));
+                  notify("success", "Tunnel saved", rule.name);
+                }}
+                onDeleteRule={async (id) => {
+                  setVault(await api.deletePortForward(id));
+                  notify("info", "Tunnel deleted");
+                }}
+                onNotify={notify}
+              />
+            </div>
           )}
 
-          {nav === "snippets" && (
-            <SnippetsView
-              snippets={vault.snippets}
-              hasActiveTerminal={hasActiveTerminal}
-              onSave={async (s) => {
-                setVault(await api.saveSnippet(s));
-                notify("success", "Snippet saved", s.name);
-              }}
-              onDelete={async (id) => {
-                setVault(await api.deleteSnippet(id));
-                notify("info", "Snippet deleted");
-              }}
-              onRun={handleRunSnippet}
-              onNotify={notify}
-            />
+          {mountedViews.has("snippets") && (
+            <div className={nav === "snippets" ? "h-full" : "hidden"}>
+              <SnippetsView
+                snippets={vault.snippets}
+                hasActiveTerminal={hasActiveTerminal}
+                onSave={async (s) => {
+                  setVault(await api.saveSnippet(s));
+                  notify("success", "Snippet saved", s.name);
+                }}
+                onDelete={async (id) => {
+                  setVault(await api.deleteSnippet(id));
+                  notify("info", "Snippet deleted");
+                }}
+                onRun={handleRunSnippet}
+                onNotify={notify}
+              />
+            </div>
           )}
 
-          {nav === "keys" && (
-            <KeysView
-              sshKeys={vault.sshKeys}
-              identities={vault.identities}
-              knownHosts={vault.knownHosts}
-              hosts={vault.hosts}
-              onVaultUpdated={refreshVault}
-              onSaveIdentity={async (ident: IdentityEntry) => {
-                setVault(await api.saveIdentity(ident));
-                notify("success", "Identity saved", ident.name);
-              }}
-              onDeleteIdentity={async (id) => {
-                setVault(await api.deleteIdentity(id));
-                notify("info", "Identity deleted");
-              }}
-              onDeleteKey={async (id) => {
-                setVault(await api.deleteSshKey(id));
-                notify("info", "SSH key deleted");
-              }}
-              onDeleteKnownHost={async (id) => {
-                setVault(await api.deleteKnownHost(id));
-                notify("info", "Known host removed");
-              }}
-              onNotify={notify}
-            />
+          {mountedViews.has("keys") && (
+            <div className={nav === "keys" ? "h-full" : "hidden"}>
+              <KeysView
+                sshKeys={vault.sshKeys}
+                identities={vault.identities}
+                knownHosts={vault.knownHosts}
+                hosts={vault.hosts}
+                onVaultUpdated={refreshVault}
+                onSaveIdentity={async (ident: IdentityEntry) => {
+                  setVault(await api.saveIdentity(ident));
+                  notify("success", "Identity saved", ident.name);
+                }}
+                onDeleteIdentity={async (id) => {
+                  setVault(await api.deleteIdentity(id));
+                  notify("info", "Identity deleted");
+                }}
+                onDeleteKey={async (id) => {
+                  setVault(await api.deleteSshKey(id));
+                  notify("info", "SSH key deleted");
+                }}
+                onDeleteKnownHost={async (id) => {
+                  setVault(await api.deleteKnownHost(id));
+                  notify("info", "Known host removed");
+                }}
+                onNotify={notify}
+              />
+            </div>
           )}
 
-          {nav === "settings" && (
-            <SettingsView
-              settings={vault.settings}
-              vaultStatus={vaultStatus}
-              appVersion={appVersion}
-              glassSurface={glassSurface}
-              onGlassSurfaceChange={handleSurfaceChange}
-              checkingUpdate={checkingUpdate}
-              updateResult={settingsUpdateResult}
-              onSaveSettings={handleSaveSettings}
-              onCheckUpdate={handleCheckUpdate}
-              onVaultStatusChanged={setVaultStatus}
-              onVaultImported={refreshVault}
-              onLockNow={async () => {
-                await api.vaultLock();
-                setVault(null);
-                setVaultStatus({ ...vaultStatus, locked: true });
-              }}
-              onNotify={notify}
-            />
+          {mountedViews.has("settings") && (
+            <div className={nav === "settings" ? "h-full" : "hidden"}>
+              <SettingsView
+                settings={vault.settings}
+                vaultStatus={vaultStatus}
+                appVersion={appVersion}
+                checkingUpdate={checkingUpdate}
+                updateResult={settingsUpdateResult}
+                onSaveSettings={handleSaveSettings}
+                onCheckUpdate={handleCheckUpdate}
+                onVaultStatusChanged={setVaultStatus}
+                onVaultImported={refreshVault}
+                onLockNow={async () => {
+                  await api.vaultLock();
+                  setVault(null);
+                  setVaultStatus({ ...vaultStatus, locked: true });
+                }}
+                onNotify={notify}
+              />
+            </div>
           )}
 
           {/* Persistent Workspace Session Layer */}
@@ -808,7 +830,7 @@ export default function App() {
                       className="bg-indigo-500 text-white"
                       icon={<Server />}
                       iconPosition="start"
-                      onClick={() => setNav("hosts")}
+                      onClick={() => navigateTo("hosts")}
                     >
                       Browse Hosts
                     </GlassButton>
@@ -864,14 +886,14 @@ export default function App() {
           </div>
         </main>
 
-        {/* Floating Apple Liquid Glass Navigation Dock */}
+        {/* Floating Apple Frosted Glass Navigation Dock */}
         {showFloatingDock && (
           <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
             <GlassTabBar<NavSection>
               aria-label="Primary navigation"
               items={tabBarItems}
-              value={nav}
-              onValueChange={(next) => setNav(next)}
+              value={dockNav}
+              onValueChange={navigateTo}
               className="pointer-events-auto"
               style={
                 {

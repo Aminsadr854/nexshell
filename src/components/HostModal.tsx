@@ -16,8 +16,8 @@ import type {
   Protocol,
   SshKeyEntry,
 } from "../types";
+import { FrostedSwitch } from "./FrostedSwitch";
 import { GlassButton, GlassCard, GlassTabs } from "./liquid-glass";
-import { Switch } from "./liquid-glass/controls/Switch";
 
 interface Props {
   initial: HostEntry;
@@ -603,8 +603,7 @@ export const HostModal: React.FC<Props> = ({
                   <div className="flex items-center gap-1.5 text-purple-300 font-semibold">
                     <Shield className="w-3.5 h-3.5" /> IronRDP Protocol Options
                   </div>
-                  <Switch
-                    size="sm"
+                  <FrostedSwitch
                     color="#a855f7"
                     checked={host.rdpOptions.enableNla}
                     onChange={(checked) =>
@@ -615,8 +614,7 @@ export const HostModal: React.FC<Props> = ({
                     }
                     label="Network Level Authentication (CredSSP / NLA)"
                   />
-                  <Switch
-                    size="sm"
+                  <FrostedSwitch
                     color="#a855f7"
                     checked={host.rdpOptions.ignoreCertificate}
                     onChange={(checked) =>
@@ -627,8 +625,7 @@ export const HostModal: React.FC<Props> = ({
                     }
                     label="Accept self-signed RDP TLS certificates"
                   />
-                  <Switch
-                    size="sm"
+                  <FrostedSwitch
                     color="#a855f7"
                     checked={host.rdpOptions.dynamicResize}
                     onChange={(checked) =>
@@ -658,8 +655,7 @@ export const HostModal: React.FC<Props> = ({
 
           {/* Footer */}
           <div className="flex items-center justify-between px-6 py-4 border-t border-white/10 shrink-0 gap-3 flex-wrap">
-            <Switch
-              size="sm"
+            <FrostedSwitch
               color="#f59e0b"
               checked={host.favorite}
               onChange={(checked) => setHost({ ...host, favorite: checked })}

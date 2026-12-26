@@ -31,7 +31,6 @@ export const VaultLockScreen: React.FC<Props> = ({ onUnlock }) => {
       <AmbientBackdrop />
 
       <GlassCard
-        surface="hybrid"
         className="relative z-10 w-full max-w-md rounded-[32px] p-7 text-center"
       >
         <form

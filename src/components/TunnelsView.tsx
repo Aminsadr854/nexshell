@@ -20,6 +20,7 @@ import { GlassInput } from "./liquid-glass/glass-input";
 import { GlassSelect } from "./liquid-glass/glass-select";
 
 interface Props {
+  active?: boolean;
   rules: PortForwardRule[];
   hosts: HostEntry[];
   onSaveRule: (rule: PortForwardRule) => void;
@@ -32,6 +33,7 @@ interface Props {
 }
 
 export const TunnelsView: React.FC<Props> = ({
+  active = true,
   rules,
   hosts,
   onSaveRule,
@@ -53,10 +55,11 @@ export const TunnelsView: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    if (!active) return;
     refreshActive();
     const id = setInterval(refreshActive, 2500);
     return () => clearInterval(id);
-  }, []);
+  }, [active]);
 
   const openNewRule = () => {
     setEditing({
@@ -181,29 +184,32 @@ export const TunnelsView: React.FC<Props> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <GlassButton
-                        material="tinted"
-                        size="sm"
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
                         disabled={busyRule === rule.id}
-                        icon={active ? <Square /> : <Play />}
-                        iconPosition="start"
                         onClick={() => handleToggleTunnel(rule)}
-                        className={
+                        className={`nx-pill-btn !border-transparent text-white ${
                           active
-                            ? "bg-rose-600 text-white"
-                            : "bg-emerald-600 text-white"
-                        }
+                            ? "!bg-rose-600/90 hover:!bg-rose-500"
+                            : "!bg-emerald-600/90 hover:!bg-emerald-500"
+                        }`}
                       >
+                        {active ? (
+                          <Square className="w-3 h-3" />
+                        ) : (
+                          <Play className="w-3 h-3" />
+                        )}
                         {active ? "Stop" : "Start"}
-                      </GlassButton>
-                      <GlassButton
-                        size="sm"
-                        icon={<Trash2 />}
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Delete ${rule.name}`}
                         onClick={() => onDeleteRule(rule.id)}
-                        className="w-8 !px-0 text-rose-300"
-                      />
+                        className="nx-pill-icon hover:!text-rose-300 hover:!bg-rose-500/20"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
 
