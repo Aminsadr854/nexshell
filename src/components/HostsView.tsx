@@ -167,7 +167,7 @@ export const HostsView: React.FC<Props> = ({
           ]}
         />
 
-        <div className="flex items-center gap-1.5 overflow-x-auto text-xs py-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-xs py-0.5">
           <button
             onClick={() => setSelectedGroup("__all__")}
             className={`px-3 py-1.5 rounded-full border transition whitespace-nowrap cursor-pointer ${

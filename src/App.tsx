@@ -62,7 +62,7 @@ import type {
 export default function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vault, setVault] = useState<VaultData | null>(null);
-  const [appVersion, setAppVersion] = useState("1.2.2");
+  const [appVersion, setAppVersion] = useState("1.2.3");
 
   const [dockNav, setDockNav] = useState<NavSection>("hosts");
   const [nav, setNav] = useState<NavSection>("hosts");
@@ -592,55 +592,59 @@ export default function App() {
             </div>
           )}
 
-          {/* Open Session Tabs Strip */}
-          <div className="flex-1 flex items-center gap-1.5 overflow-x-auto h-full px-2 no-drag">
-            {tabs.map((tab) => {
-              const isActive = nav === "workspace" && activeTabId === tab.id;
-              return (
-                <div
-                  key={tab.id}
-                  onClick={() => {
-                    setActiveTabId(tab.id);
-                    navigateTo("workspace");
-                  }}
-                  className={`group flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] max-w-[205px] cursor-pointer transition border ${
-                    isActive
-                      ? "bg-white/[0.13] border-white/25 text-white shadow-sm"
-                      : "bg-white/[0.03] border-white/[0.06] text-slate-300/80 hover:bg-white/[0.08] hover:text-white"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      tab.status === "connected"
-                        ? tab.kind === "rdp"
-                          ? "bg-purple-400"
-                          : "bg-emerald-400"
-                        : tab.status === "connecting"
-                        ? "bg-amber-400 animate-pulse"
-                        : "bg-rose-400"
-                    }`}
-                  />
-                  {tab.kind === "rdp" ? (
-                    <Monitor className="w-3 h-3 text-purple-300 shrink-0" />
-                  ) : tab.kind === "sftp" ? (
-                    <FolderOpen className="w-3 h-3 text-sky-300 shrink-0" />
-                  ) : (
-                    <Terminal className="w-3 h-3 text-emerald-300 shrink-0" />
-                  )}
-                  <span className="truncate flex-1 font-medium">{tab.title}</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeTab(tab.id);
-                    }}
-                    className="opacity-55 group-hover:opacity-100 hover:text-rose-300 p-0.5 rounded-full transition"
-                    aria-label={`Close ${tab.title}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              );
-            })}
+          {/* Open Session Tabs Strip + Non-Scrolling '+' Local Shell Button */}
+          <div className="flex-1 min-w-0 flex items-center gap-2 h-full px-2 no-drag">
+            {tabs.length > 0 && (
+              <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {tabs.map((tab) => {
+                  const isActive = nav === "workspace" && activeTabId === tab.id;
+                  return (
+                    <div
+                      key={tab.id}
+                      onClick={() => {
+                        setActiveTabId(tab.id);
+                        navigateTo("workspace");
+                      }}
+                      className={`group flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] max-w-[205px] shrink-0 cursor-pointer transition border ${
+                        isActive
+                          ? "bg-white/[0.13] border-white/25 text-white shadow-sm"
+                          : "bg-white/[0.03] border-white/[0.06] text-slate-300/80 hover:bg-white/[0.08] hover:text-white"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                          tab.status === "connected"
+                            ? tab.kind === "rdp"
+                              ? "bg-purple-400"
+                              : "bg-emerald-400"
+                            : tab.status === "connecting"
+                            ? "bg-amber-400 animate-pulse"
+                            : "bg-rose-400"
+                        }`}
+                      />
+                      {tab.kind === "rdp" ? (
+                        <Monitor className="w-3 h-3 text-purple-300 shrink-0" />
+                      ) : tab.kind === "sftp" ? (
+                        <FolderOpen className="w-3 h-3 text-sky-300 shrink-0" />
+                      ) : (
+                        <Terminal className="w-3 h-3 text-emerald-300 shrink-0" />
+                      )}
+                      <span className="truncate flex-1 font-medium">{tab.title}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeTab(tab.id);
+                        }}
+                        className="opacity-55 group-hover:opacity-100 hover:text-rose-300 p-0.5 rounded-full transition"
+                        aria-label={`Close ${tab.title}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <GlassButton
               size="sm"
