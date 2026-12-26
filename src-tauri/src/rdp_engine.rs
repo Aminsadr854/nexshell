@@ -1,12 +1,13 @@
 use crate::models::HostEntry;
 use crate::vault::VaultManager;
 use anyhow::{anyhow, Context, Result};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use ironrdp::connector::{
     connection_activation::ConnectionActivationState, AudioPlaybackMode, BitmapConfig,
     ClientConnector, Config, ConnectorError, ConnectorErrorExt as _, ConnectorResult, Credentials,
     DesktopSize, ServerName,
 };
-use ironrdp::core::WriteBuf;
+use ironrdp::core::{MonotonicInstant, WriteBuf};
 use ironrdp::displaycontrol::client::DisplayControlClient;
 use ironrdp::dvc::DrdynvcClient;
 use ironrdp::graphics::image_processing::PixelFormat;
@@ -14,9 +15,11 @@ use ironrdp::input::{Database, MouseButton, MousePosition, Operation, Scancode, 
 use ironrdp::pdu::gcc;
 use ironrdp::pdu::geometry::InclusiveRectangle;
 use ironrdp::pdu::rdp::capability_sets::{self, BitmapCodecs};
-use ironrdp::pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
+use ironrdp::pdu::rdp::client_info::{CompressionType, PerformanceFlags, TimezoneInfo};
 use ironrdp::session::image::DecodedImage;
 use ironrdp::session::{ActiveStageBuilder, ActiveStageOutput};
+use ironrdp_egfx::client::{GraphicsPipelineClient, GraphicsPipelineHandler};
+use ironrdp_egfx::pdu::{CapabilitySet, SurfaceToSurfacePdu};
 use ironrdp_tls::CertificateValidation;
 use ironrdp_tokio::{
     connect_begin, connect_finalize, mark_as_upgraded, single_sequence_step, split_tokio_framed,
@@ -24,8 +27,9 @@ use ironrdp_tokio::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, Instant};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter};
 use tokio::net::TcpStream;
@@ -50,7 +54,7 @@ pub enum RdpInputPayload {
 }
 
 enum RdpSessionCmd {
-    Input(RdpInputPayload),
+    InputBatch(Vec<RdpInputPayload>),
     Resize { width: u16, height: u16 },
     Screenshot(oneshot::Sender<Result<Vec<u8>>>),
     Disconnect,
@@ -62,6 +66,185 @@ struct ActiveRdpSession {
 
 pub struct RdpManager {
     sessions: Arc<Mutex<HashMap<String, ActiveRdpSession>>>,
+}
+
+/// Shared hardware motion hints reported by Windows's MS-RDPEGFX SurfaceToSurface blits.
+#[derive(Debug, Default, Clone, Copy)]
+struct MotionHint {
+    has_motion: bool,
+    dx: i16,
+    dy: i16,
+    region_x: u16,
+    region_y: u16,
+    region_w: u16,
+    region_h: u16,
+}
+
+struct SharedGfxState {
+    egfx_active: AtomicBool,
+    motion: StdMutex<MotionHint>,
+}
+
+impl SharedGfxState {
+    fn new() -> Self {
+        Self {
+            egfx_active: AtomicBool::new(false),
+            motion: StdMutex::new(MotionHint::default()),
+        }
+    }
+
+    fn take_motion(&self) -> MotionHint {
+        if let Ok(mut g) = self.motion.lock() {
+            std::mem::take(&mut *g)
+        } else {
+            MotionHint::default()
+        }
+    }
+}
+
+struct NexGfxHandler {
+    shared: Arc<SharedGfxState>,
+}
+
+impl GraphicsPipelineHandler for NexGfxHandler {
+    fn on_capabilities_confirmed(&mut self, _caps: &CapabilitySet) {
+        self.shared.egfx_active.store(true, Ordering::Relaxed);
+    }
+
+    fn on_surface_to_surface(&mut self, pdu: &SurfaceToSurfacePdu) {
+        // Capture exact scroll/pan motion vector from Windows DWM surface copy!
+        if pdu.source_surface_id == pdu.destination_surface_id {
+            if let Some(dst) = pdu.destination_points.first() {
+                let src = &pdu.source_rectangle;
+                let w = src.right.saturating_sub(src.left);
+                let h = src.bottom.saturating_sub(src.top);
+                // Only record meaningful scroll/window shifts (ignore tiny cursor/icon blits)
+                if w >= 120 && h >= 120 {
+                    let dx = (dst.x as i32 - src.left as i32).clamp(-2000, 2000) as i16;
+                    let dy = (dst.y as i32 - src.top as i32).clamp(-2000, 2000) as i16;
+                    if dx != 0 || dy != 0 {
+                        if let Ok(mut m) = self.shared.motion.lock() {
+                            if !m.has_motion {
+                                m.has_motion = true;
+                                m.dx = dx;
+                                m.dy = dy;
+                                m.region_x = src.left.min(dst.x);
+                                m.region_y = src.top.min(dst.y);
+                                m.region_w = w;
+                                m.region_h = h;
+                            } else {
+                                // Accumulate multiple scroll blits within one paced frame
+                                m.dx = m.dx.saturating_add(dx);
+                                m.dy = m.dy.saturating_add(dy);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Coalesces dozens of incoming bitmap/EGFX dirty tiles into a compact rect batch per frame tick.
+struct DirtyAccumulator {
+    rects: Vec<InclusiveRectangle>,
+}
+
+impl DirtyAccumulator {
+    fn new() -> Self {
+        Self {
+            rects: Vec::with_capacity(16),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.rects.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.rects.clear();
+    }
+
+    fn push(&mut self, incoming: InclusiveRectangle, img_w: u16, img_h: u16) {
+        if img_w == 0 || img_h == 0 {
+            return;
+        }
+        let mut r = InclusiveRectangle {
+            left: incoming.left.min(img_w - 1),
+            top: incoming.top.min(img_h - 1),
+            right: incoming.right.min(img_w - 1),
+            bottom: incoming.bottom.min(img_h - 1),
+        };
+        if r.right < r.left || r.bottom < r.top {
+            return;
+        }
+
+        // Merge with any existing overlapping or closely-adjacent rectangle (within 8px padding)
+        let mut merged = true;
+        while merged {
+            merged = false;
+            let mut i = 0;
+            while i < self.rects.len() {
+                let e = &self.rects[i];
+                let overlaps = r.left <= e.right.saturating_add(8)
+                    && r.right.saturating_add(8) >= e.left
+                    && r.top <= e.bottom.saturating_add(8)
+                    && r.bottom.saturating_add(8) >= e.top;
+                if overlaps {
+                    r = InclusiveRectangle {
+                        left: r.left.min(e.left),
+                        top: r.top.min(e.top),
+                        right: r.right.max(e.right),
+                        bottom: r.bottom.max(e.bottom),
+                    };
+                    self.rects.swap_remove(i);
+                    merged = true;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+
+        self.rects.push(r);
+
+        // Collapse to a single bounding rectangle if fragmented into too many small tiles
+        if self.rects.len() > 10 {
+            let mut bbox = self.rects[0].clone();
+            for item in &self.rects[1..] {
+                bbox.left = bbox.left.min(item.left);
+                bbox.top = bbox.top.min(item.top);
+                bbox.right = bbox.right.max(item.right);
+                bbox.bottom = bbox.bottom.max(item.bottom);
+            }
+            self.rects.clear();
+            self.rects.push(bbox);
+        }
+    }
+
+    fn take(&mut self, img_w: u16, img_h: u16) -> Vec<InclusiveRectangle> {
+        if self.rects.is_empty() {
+            return Vec::new();
+        }
+        // If total dirty pixels exceed 70% of desktop, collapse to 1 single contiguous copy
+        let total_area = (img_w as u64) * (img_h as u64);
+        let dirty_area: u64 = self
+            .rects
+            .iter()
+            .map(|r| (r.right - r.left + 1) as u64 * (r.bottom - r.top + 1) as u64)
+            .sum();
+        if self.rects.len() > 1 && total_area > 0 && dirty_area * 10 > total_area * 7 {
+            let mut bbox = self.rects[0].clone();
+            for item in &self.rects[1..] {
+                bbox.left = bbox.left.min(item.left);
+                bbox.top = bbox.top.min(item.top);
+                bbox.right = bbox.right.max(item.right);
+                bbox.bottom = bbox.bottom.max(item.bottom);
+            }
+            self.rects.clear();
+            return vec![bbox];
+        }
+        std::mem::take(&mut self.rects)
+    }
 }
 
 struct DummyNetworkClient;
@@ -130,6 +313,17 @@ impl RdpManager {
     }
 
     pub async fn send_input(&self, session_id: &str, payload: RdpInputPayload) -> Result<()> {
+        self.send_input_batch(session_id, vec![payload]).await
+    }
+
+    pub async fn send_input_batch(
+        &self,
+        session_id: &str,
+        payloads: Vec<RdpInputPayload>,
+    ) -> Result<()> {
+        if payloads.is_empty() {
+            return Ok(());
+        }
         let tx = {
             let guard = self.sessions.lock().await;
             guard
@@ -137,7 +331,7 @@ impl RdpManager {
                 .map(|s| s.cmd_tx.clone())
                 .ok_or_else(|| anyhow!("RDP session not found"))?
         };
-        let _ = tx.send(RdpSessionCmd::Input(payload)).await;
+        let _ = tx.send(RdpSessionCmd::InputBatch(payloads)).await;
         Ok(())
     }
 
@@ -187,7 +381,9 @@ async fn run_rdp_session(
     height: Option<u16>,
     frame_channel: Channel<InvokeResponseBody>,
 ) {
-    let connect_result = establish_rdp_connection(&vault, &host, width, height).await;
+    let shared_gfx = Arc::new(SharedGfxState::new());
+    let connect_result =
+        establish_rdp_connection(&vault, &host, width, height, shared_gfx.clone()).await;
     let (mut framed, conn_res) = match connect_result {
         Ok(res) => res,
         Err(e) => {
@@ -215,6 +411,10 @@ async fn run_rdp_session(
 
     let activation_factory = conn_res.activation_factory;
     let mut input_db = Database::new();
+    let mut dirty = DirtyAccumulator::new();
+    let session_start = Instant::now();
+    let mut last_flush = Instant::now() - Duration::from_millis(20);
+    let mut egfx_notified = false;
 
     // Update host last_connected_at
     let hid = host.id.clone();
@@ -248,6 +448,9 @@ async fn run_rdp_session(
     }
 
     let mut close_reason = "RDP session closed".to_string();
+    // 120Hz frame pacer tick (8ms) coalesces bursts of small bitmap tiles into clean frames
+    let mut pacer_tick = tokio::time::interval(Duration::from_millis(8));
+    pacer_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     'session: loop {
         let (mut reader, mut writer) = split_tokio_framed(framed);
@@ -255,53 +458,16 @@ async fn run_rdp_session(
 
         loop {
             tokio::select! {
-                pdu_res = reader.read_pdu() => {
-                    match pdu_res {
-                        Ok((action, payload)) => {
-                            match active_stage.process(&mut image, action, &payload, None) {
-                                Ok(outputs) => {
-                                    for output in outputs {
-                                        match output {
-                                            ActiveStageOutput::ResponseFrame(frame) => {
-                                                if !frame.is_empty() && writer.write_all(&frame).await.is_err() {
-                                                    close_reason = "Write to RDP server failed".into();
-                                                    break 'session;
-                                                }
-                                            }
-                                            ActiveStageOutput::GraphicsUpdate(rect) => {
-                                                send_dirty_rect(&frame_channel, &image, &rect);
-                                            }
-                                            ActiveStageOutput::DeactivateAll => {
-                                                need_reactivate = true;
-                                                break;
-                                            }
-                                            ActiveStageOutput::Terminate(reason) => {
-                                                close_reason = format!("Disconnected: {reason:?}");
-                                                break 'session;
-                                            }
-                                            _ => {}
-                                        }
-                                    }
-                                    if need_reactivate {
-                                        break;
-                                    }
-                                }
-                                Err(e) => {
-                                    close_reason = format!("RDP protocol error: {e}");
-                                    break 'session;
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            close_reason = format!("RDP connection lost: {e}");
-                            break 'session;
-                        }
-                    }
-                }
+                biased;
+
+                // Prioritize incoming user input so clicks/scrolls hit the wire immediately
                 cmd = cmd_rx.recv() => {
                     match cmd {
-                        Some(RdpSessionCmd::Input(payload)) => {
-                            let ops = translate_input_payload(payload);
+                        Some(RdpSessionCmd::InputBatch(batch)) => {
+                            let mut ops = Vec::with_capacity(batch.len() * 2);
+                            for payload in batch {
+                                ops.extend(translate_input_payload(payload));
+                            }
                             let fastpath_events = input_db.apply(ops);
                             if !fastpath_events.is_empty() {
                                 if let Ok(outputs) = active_stage.process_fastpath_input(&mut image, &fastpath_events) {
@@ -313,7 +479,7 @@ async fn run_rdp_session(
                                                 }
                                             }
                                             ActiveStageOutput::GraphicsUpdate(rect) => {
-                                                send_dirty_rect(&frame_channel, &image, &rect);
+                                                dirty.push(rect, image.width(), image.height());
                                             }
                                             _ => {}
                                         }
@@ -344,11 +510,142 @@ async fn run_rdp_session(
                         }
                     }
                 }
+
+                pdu_res = reader.read_pdu() => {
+                    match pdu_res {
+                        Ok((action, payload)) => {
+                            let now_ms = session_start.elapsed().as_millis() as u64;
+                            let received_at = Some(MonotonicInstant::from_millis(now_ms));
+
+                            match active_stage.process(&mut image, action, &payload, received_at) {
+                                Ok(outputs) => {
+                                    // Notify UI once MS-RDPEGFX modern Graphics Pipeline confirms
+                                    if !egfx_notified && shared_gfx.egfx_active.load(Ordering::Relaxed) {
+                                        egfx_notified = true;
+                                        let _ = app.emit(
+                                            "rdp://egfx",
+                                            serde_json::json!({ "sessionId": session_id, "active": true }),
+                                        );
+                                    }
+
+                                    // Handle EGFX dynamic desktop resize reset
+                                    if let Some((new_w, new_h)) = active_stage.take_graphics_output_reset() {
+                                        dirty.clear();
+                                        let _ = app.emit(
+                                            "rdp://resized",
+                                            serde_json::json!({
+                                                "sessionId": session_id,
+                                                "width": new_w,
+                                                "height": new_h,
+                                            }),
+                                        );
+                                    }
+
+                                    // Prefer exact damage regions when available, fall back to GraphicsUpdate union
+                                    let exact_damage = active_stage.take_damage_regions();
+                                    let mut used_exact = false;
+                                    if !exact_damage.is_empty() {
+                                        used_exact = true;
+                                        for r in exact_damage {
+                                            dirty.push(r, image.width(), image.height());
+                                        }
+                                    }
+
+                                    for output in outputs {
+                                        match output {
+                                            ActiveStageOutput::ResponseFrame(frame) => {
+                                                if !frame.is_empty() && writer.write_all(&frame).await.is_err() {
+                                                    close_reason = "Write to RDP server failed".into();
+                                                    break 'session;
+                                                }
+                                            }
+                                            ActiveStageOutput::GraphicsUpdate(rect) => {
+                                                if !used_exact {
+                                                    dirty.push(rect, image.width(), image.height());
+                                                }
+                                            }
+                                            ActiveStageOutput::PointerDefault => {
+                                                let _ = app.emit(
+                                                    "rdp://cursor",
+                                                    serde_json::json!({ "sessionId": session_id, "kind": "default" }),
+                                                );
+                                            }
+                                            ActiveStageOutput::PointerHidden => {
+                                                let _ = app.emit(
+                                                    "rdp://cursor",
+                                                    serde_json::json!({ "sessionId": session_id, "kind": "hidden" }),
+                                                );
+                                            }
+                                            ActiveStageOutput::PointerBitmap(ptr) => {
+                                                if ptr.width > 0 && ptr.height > 0 && ptr.width <= 128 && ptr.height <= 128 {
+                                                    if let Ok(png) = encode_png_rgba(&ptr.bitmap_data, ptr.width as u32, ptr.height as u32) {
+                                                        let _ = app.emit(
+                                                            "rdp://cursor",
+                                                            serde_json::json!({
+                                                                "sessionId": session_id,
+                                                                "kind": "bitmap",
+                                                                "pngB64": B64.encode(png),
+                                                                "hotspotX": ptr.hotspot_x,
+                                                                "hotspotY": ptr.hotspot_y,
+                                                            }),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                            ActiveStageOutput::DeactivateAll => {
+                                                need_reactivate = true;
+                                                break;
+                                            }
+                                            ActiveStageOutput::Terminate(reason) => {
+                                                close_reason = format!("Disconnected: {reason:?}");
+                                                break 'session;
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+
+                                    // Low-latency immediate flush if >= 8ms passed since last frame push
+                                    if !dirty.is_empty() && last_flush.elapsed() >= Duration::from_millis(8) {
+                                        let rects = dirty.take(image.width(), image.height());
+                                        let motion = shared_gfx.take_motion();
+                                        let egfx_on = shared_gfx.egfx_active.load(Ordering::Relaxed);
+                                        send_dirty_batch(&frame_channel, &image, &rects, motion, egfx_on);
+                                        last_flush = Instant::now();
+                                    }
+
+                                    if need_reactivate {
+                                        break;
+                                    }
+                                }
+                                Err(e) => {
+                                    close_reason = format!("RDP protocol error: {e}");
+                                    break 'session;
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            close_reason = format!("RDP connection lost: {e}");
+                            break 'session;
+                        }
+                    }
+                }
+
+                // Paced flush ensures coalesced tail rects are always delivered within <= 8ms
+                _ = pacer_tick.tick() => {
+                    if !dirty.is_empty() {
+                        let rects = dirty.take(image.width(), image.height());
+                        let motion = shared_gfx.take_motion();
+                        let egfx_on = shared_gfx.egfx_active.load(Ordering::Relaxed);
+                        send_dirty_batch(&frame_channel, &image, &rects, motion, egfx_on);
+                        last_flush = Instant::now();
+                    }
+                }
             }
         }
 
         // Handle Server Deactivate All (logon transition / dynamic display resize!)
         if need_reactivate {
+            dirty.clear();
             framed = unsplit_tokio_framed(reader, writer);
             let mut seq = activation_factory.create();
             let mut buf = WriteBuf::new();
@@ -373,7 +670,9 @@ async fn run_rdp_session(
                                 pointer_software_rendering,
                                 static_channel_chunk_size,
                             );
-                            if image.width() != desktop_size.width || image.height() != desktop_size.height {
+                            if image.width() != desktop_size.width
+                                || image.height() != desktop_size.height
+                            {
                                 image = DecodedImage::new(
                                     PixelFormat::RgbA32,
                                     desktop_size.width,
@@ -421,11 +720,11 @@ async fn establish_rdp_connection(
     host: &HostEntry,
     width: Option<u16>,
     height: Option<u16>,
+    shared_gfx: Arc<SharedGfxState>,
 ) -> Result<(
     TokioFramed<ironrdp_tls::TlsStream<TcpStream>>,
     ironrdp::connector::ConnectionResult,
 )> {
-    // Resolve credentials (including linked Identity)
     let vault_data = vault.get_data().await?;
     let mut username = host.username.clone();
     let mut password = host.password.clone().unwrap_or_default();
@@ -447,7 +746,6 @@ async fn establish_rdp_connection(
         }
     }
 
-    // Parse DOMAIN\user if domain wasn't set explicitly
     if domain.as_deref().map(str::trim).unwrap_or("").is_empty() {
         if let Some((dom, usr)) = username.split_once('\\') {
             domain = Some(dom.to_string());
@@ -490,11 +788,11 @@ async fn establish_rdp_connection(
         keyboard_type: gcc::KeyboardType::IBM_ENHANCED,
         keyboard_subtype: 0,
         keyboard_functional_keys_count: 12,
-        keyboard_layout: 0x0000_0409, // US English
+        keyboard_layout: 0x0000_0409,
         connection_type: gcc::ConnectionType::Lan,
         ime_file_name: String::new(),
         bitmap: Some(BitmapConfig {
-            lossy_compression: false,
+            lossy_compression: true,
             color_depth: host.rdp_options.color_depth as u32,
             codecs: BitmapCodecs(Vec::new()),
             drawing_orders: false,
@@ -526,24 +824,36 @@ async fn establish_rdp_connection(
         enable_audio_capture: false,
         redirect_multiple_audio_devices: false,
         audio_playback_mode: Some(AudioPlaybackMode::Disabled),
-        performance_flags: PerformanceFlags::default(),
+        performance_flags: PerformanceFlags::DISABLE_WALLPAPER
+            | PerformanceFlags::DISABLE_FULLWINDOWDRAG
+            | PerformanceFlags::DISABLE_MENUANIMATIONS
+            | PerformanceFlags::DISABLE_CURSOR_SHADOW
+            | PerformanceFlags::ENABLE_FONT_SMOOTHING,
         license_cache: None,
         timezone_info: TimezoneInfo::default(),
         dynamic_time_zone: None,
-        compression_type: None,
+        // Enable XCRUSH (RDP 6.1) bulk compression for fast fallback on non-EGFX servers
+        compression_type: Some(CompressionType::Rdp61),
+        // Hardware client-side cursor: zero mouse lag & zero cursor-induced framebuffer redraws
         enable_server_pointer: true,
-        pointer_software_rendering: true,
+        pointer_software_rendering: false,
         multitransport_flags: None,
-        support_dyn_vc_gfx_protocol: false,
-        rdp_version: gcc::RdpVersion::V5_PLUS,
+        // Enable MS-RDPEGFX modern graphics pipeline (ClearCodec, RFX Progressive, SurfaceToSurface!)
+        support_dyn_vc_gfx_protocol: true,
+        rdp_version: gcc::RdpVersion::V10_12,
     };
 
-    let mut connector = ClientConnector::new(config, client_addr);
+    let mut drdynvc = DrdynvcClient::new().with_dynamic_channel(GraphicsPipelineClient::new(
+        Box::new(NexGfxHandler { shared: shared_gfx }),
+        None,
+    ));
+
     if host.rdp_options.dynamic_resize {
-        let drdynvc = DrdynvcClient::new()
-            .with_dynamic_channel(DisplayControlClient::new(|_caps| Ok(Vec::new())));
-        connector = connector.with_static_channel(drdynvc);
+        drdynvc =
+            drdynvc.with_dynamic_channel(DisplayControlClient::new(|_caps| Ok(Vec::new())));
     }
+
+    let mut connector = ClientConnector::new(config, client_addr).with_static_channel(drdynvc);
 
     let mut framed = TokioFramed::new(tcp);
     let should_upgrade = connect_begin(&mut framed, &mut connector)
@@ -592,56 +902,91 @@ async fn establish_rdp_connection(
     Ok((upgraded_framed, conn_res))
 }
 
-/// Binary packet format sent via zero-overhead Tauri `Channel<InvokeResponseBody>`:
-/// Header (12 bytes little-endian):
-///   [0..2]  desktop_width (u16)
-///   [2..4]  desktop_height (u16)
-///   [4..6]  rect_x (u16)
-///   [6..8]  rect_y (u16)
-///   [8..10] rect_w (u16)
-///   [10..12] rect_h (u16)
-/// Payload:
-///   [12..]  tightly packed RGBA8888 pixels (rect_w * rect_h * 4 bytes)
-fn send_dirty_rect(
+/// Multi-Rect Binary Frame Packet v2 sent via zero-overhead Tauri `Channel<InvokeResponseBody>`:
+/// Header (20 bytes little-endian):
+///   [0..2]   desktop_width (u16)
+///   [2..4]   desktop_height (u16)
+///   [4..6]   rect_count (u16)
+///   [6..8]   scroll_dx (i16)   — hardware scroll delta X from MS-RDPEGFX SurfaceToSurface
+///   [8..10]  scroll_dy (i16)   — hardware scroll delta Y from MS-RDPEGFX SurfaceToSurface
+///   [10..12] motion_x (u16)
+///   [12..14] motion_y (u16)
+///   [14..16] motion_w (u16)
+///   [16..18] motion_h (u16)
+///   [18..20] flags (u16)       — bit 0: EGFX active, bit 1: hardware motion vector valid
+/// Body (repeated `rect_count` times):
+///   [0..2] x (u16), [2..4] y (u16), [4..6] w (u16), [6..8] h (u16), [8..] tightly packed RGBA8888
+fn send_dirty_batch(
     channel: &Channel<InvokeResponseBody>,
     image: &DecodedImage,
-    rect: &InclusiveRectangle,
+    rects: &[InclusiveRectangle],
+    motion: MotionHint,
+    egfx_active: bool,
 ) {
     let img_w = image.width();
     let img_h = image.height();
-    if img_w == 0 || img_h == 0 {
+    if img_w == 0 || img_h == 0 || rects.is_empty() {
         return;
     }
 
-    let left = rect.left.min(img_w.saturating_sub(1));
-    let top = rect.top.min(img_h.saturating_sub(1));
-    let right = rect.right.min(img_w.saturating_sub(1));
-    let bottom = rect.bottom.min(img_h.saturating_sub(1));
-
-    if right < left || bottom < top {
-        return;
-    }
-
-    let rect_w = (right - left + 1) as usize;
-    let rect_h = (bottom - top + 1) as usize;
     let stride = image.stride();
     let bpp = image.bytes_per_pixel();
     let src = image.data();
 
-    let mut packet = Vec::with_capacity(12 + rect_w * rect_h * bpp);
+    let mut valid_rects: Vec<(u16, u16, usize, usize)> = Vec::with_capacity(rects.len());
+    let mut payload_bytes = 20usize;
+
+    for rect in rects {
+        let left = rect.left.min(img_w - 1);
+        let top = rect.top.min(img_h - 1);
+        let right = rect.right.min(img_w - 1);
+        let bottom = rect.bottom.min(img_h - 1);
+        if right < left || bottom < top {
+            continue;
+        }
+        let w = (right - left + 1) as usize;
+        let h = (bottom - top + 1) as usize;
+        payload_bytes += 8 + w * h * bpp;
+        valid_rects.push((left, top, w, h));
+    }
+
+    if valid_rects.is_empty() {
+        return;
+    }
+
+    let mut flags: u16 = 0;
+    if egfx_active {
+        flags |= 0x0001;
+    }
+    if motion.has_motion {
+        flags |= 0x0002;
+    }
+
+    let mut packet = Vec::with_capacity(payload_bytes);
     packet.extend_from_slice(&img_w.to_le_bytes());
     packet.extend_from_slice(&img_h.to_le_bytes());
-    packet.extend_from_slice(&left.to_le_bytes());
-    packet.extend_from_slice(&top.to_le_bytes());
-    packet.extend_from_slice(&(rect_w as u16).to_le_bytes());
-    packet.extend_from_slice(&(rect_h as u16).to_le_bytes());
+    packet.extend_from_slice(&(valid_rects.len() as u16).to_le_bytes());
+    packet.extend_from_slice(&motion.dx.to_le_bytes());
+    packet.extend_from_slice(&motion.dy.to_le_bytes());
+    packet.extend_from_slice(&motion.region_x.to_le_bytes());
+    packet.extend_from_slice(&motion.region_y.to_le_bytes());
+    packet.extend_from_slice(&motion.region_w.to_le_bytes());
+    packet.extend_from_slice(&motion.region_h.to_le_bytes());
+    packet.extend_from_slice(&flags.to_le_bytes());
 
-    let row_bytes = rect_w * bpp;
-    for row in 0..rect_h {
-        let start = (top as usize + row) * stride + (left as usize) * bpp;
-        let end = start + row_bytes;
-        if end <= src.len() {
-            packet.extend_from_slice(&src[start..end]);
+    for (left, top, rect_w, rect_h) in valid_rects {
+        packet.extend_from_slice(&left.to_le_bytes());
+        packet.extend_from_slice(&top.to_le_bytes());
+        packet.extend_from_slice(&(rect_w as u16).to_le_bytes());
+        packet.extend_from_slice(&(rect_h as u16).to_le_bytes());
+
+        let row_bytes = rect_w * bpp;
+        for row in 0..rect_h {
+            let start = (top as usize + row) * stride + (left as usize) * bpp;
+            let end = start + row_bytes;
+            if end <= src.len() {
+                packet.extend_from_slice(&src[start..end]);
+            }
         }
     }
 
@@ -668,7 +1013,7 @@ fn translate_input_payload(payload: RdpInputPayload) -> Vec<Operation> {
         RdpInputPayload::Wheel { vertical, delta } => vec![Operation::WheelRotations(
             WheelRotations {
                 is_vertical: vertical,
-                rotation_units: delta,
+                rotation_units: delta.clamp(-256, 255),
             },
         )],
         RdpInputPayload::KeyDown { scancode } => {
@@ -743,7 +1088,7 @@ fn encode_png_rgba(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Optional external OS-native RDP launcher (`mstsc.exe` on Windows, Windows App / `xfreerdp` on macOS).
+/// Optional external OS-native RDP launcher (`mstsc.exe` on Windows, Windows App on macOS).
 pub fn launch_native_rdp(host: &HostEntry) -> Result<String> {
     let rdp_dir = std::env::temp_dir().join("nexshell-rdp");
     std::fs::create_dir_all(&rdp_dir)?;
@@ -780,7 +1125,6 @@ pub fn launch_native_rdp(host: &HostEntry) -> Result<String> {
 
     #[cfg(target_os = "macos")]
     {
-        // Try default .rdp handler (Windows App / Microsoft Remote Desktop), fallback to xfreerdp if installed
         let opened = std::process::Command::new("open").arg(&rdp_file).status();
         if matches!(opened, Ok(s) if s.success()) {
             return Ok("Opened .rdp profile in macOS Remote Desktop app".into());
@@ -794,5 +1138,39 @@ pub fn launch_native_rdp(host: &HostEntry) -> Result<String> {
     {
         std::process::Command::new("xdg-open").arg(&rdp_file).spawn()?;
         Ok("Opened .rdp file with system handler".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dirty_accumulator_merges_overlapping_tiles() {
+        let mut acc = DirtyAccumulator::new();
+        acc.push(
+            InclusiveRectangle {
+                left: 0,
+                top: 0,
+                right: 63,
+                bottom: 63,
+            },
+            1280,
+            800,
+        );
+        acc.push(
+            InclusiveRectangle {
+                left: 64,
+                top: 0,
+                right: 127,
+                bottom: 63,
+            },
+            1280,
+            800,
+        );
+        let rects = acc.take(1280, 800);
+        assert_eq!(rects.len(), 1);
+        assert_eq!(rects[0].left, 0);
+        assert_eq!(rects[0].right, 127);
     }
 }

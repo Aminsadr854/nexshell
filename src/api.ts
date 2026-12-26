@@ -126,6 +126,8 @@ export const api = {
   ) => invoke<string>("rdp_connect", { host, width, height, onFrame }),
   rdpInput: (sessionId: string, payload: Record<string, unknown>) =>
     invoke<void>("rdp_input", { sessionId, payload }),
+  rdpInputBatch: (sessionId: string, payloads: Array<Record<string, unknown>>) =>
+    invoke<void>("rdp_input_batch", { sessionId, payloads }),
   rdpResize: (sessionId: string, width: number, height: number) =>
     invoke<void>("rdp_resize", { sessionId, width, height }),
   rdpScreenshot: (sessionId: string, savePath: string) =>

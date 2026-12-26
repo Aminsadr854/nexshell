@@ -713,6 +713,19 @@ async fn rdp_input(
 }
 
 #[tauri::command]
+async fn rdp_input_batch(
+    state: State<'_, AppState>,
+    session_id: String,
+    payloads: Vec<RdpInputPayload>,
+) -> Result<(), String> {
+    state
+        .rdp
+        .send_input_batch(&session_id, payloads)
+        .await
+        .map_err(err_str)
+}
+
+#[tauri::command]
 async fn rdp_resize(
     state: State<'_, AppState>,
     session_id: String,
@@ -975,6 +988,7 @@ pub fn run() {
             // RDP
             rdp_connect,
             rdp_input,
+            rdp_input_batch,
             rdp_resize,
             rdp_screenshot,
             rdp_disconnect,
