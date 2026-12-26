@@ -5,11 +5,17 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
-  Sparkles,
   X,
 } from "lucide-react";
 import { formatBytes } from "../api";
 import type { UpdateInfo, UpdateProgressEvent } from "../types";
+import {
+  GlassBadge,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from "./liquid-glass";
 
 interface Props {
   updateInfo: UpdateInfo;
@@ -31,50 +37,54 @@ export const UpdateBanner: React.FC<Props> = ({
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="bg-gradient-to-r from-indigo-950/95 via-[#171c36] to-purple-950/95 border-b border-indigo-500/40 px-4 py-2 text-xs shadow-lg">
+    <div className="relative z-20 mx-3 mt-2 rounded-2xl nx-panel border-indigo-400/30 px-4 py-2.5 text-xs shadow-xl">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-6 h-6 rounded-full bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
-          </div>
+        <div className="flex items-center gap-3 min-w-0">
+          <GlassBadge className="bg-indigo-500 text-white shrink-0">
+            NEW
+          </GlassBadge>
           <div className="min-w-0">
             <span className="font-semibold text-white">
-              NexShell v{updateInfo.latestVersion} is available!
+              NexShell v{updateInfo.latestVersion} is ready
             </span>
-            <span className="text-indigo-200/70 ml-2 hidden sm:inline">
-              (Current: v{updateInfo.currentVersion}
+            <span className="text-indigo-200/75 ml-2 hidden sm:inline">
+              (Current v{updateInfo.currentVersion}
               {updateInfo.assetSize ? ` • ${formatBytes(updateInfo.assetSize)}` : ""})
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {updateInfo.releaseNotes && (
-            <button
-              onClick={() => setExpanded((v) => !v)}
-              className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-indigo-200 transition"
+        <div className="flex items-center gap-2.5">
+          <GlassButtonGroup size="sm" aria-label="Update details">
+            {updateInfo.releaseNotes && (
+              <GlassButtonGroupItem onClick={() => setExpanded((v) => !v)}>
+                {expanded ? <ChevronUp /> : <ChevronDown />}
+                Notes
+              </GlassButtonGroupItem>
+            )}
+            <GlassButtonGroupItem
+              aria-label="View release on GitHub"
+              reveal="GitHub"
+              onClick={() => open(updateInfo.htmlUrl).catch(() => {})}
             >
-              Notes
-              {expanded ? (
-                <ChevronUp className="w-3 h-3" />
-              ) : (
-                <ChevronDown className="w-3 h-3" />
-              )}
-            </button>
-          )}
-          <button
-            onClick={() => open(updateInfo.htmlUrl).catch(() => {})}
-            title="View release on GitHub"
-            className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-indigo-200 transition"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
-          <button
+              <ExternalLink />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem onClick={onSkip}>Skip</GlassButtonGroupItem>
+            <GlassButtonGroupItem aria-label="Dismiss banner" onClick={onDismiss}>
+              <X />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+
+          <GlassButton
+            material="tinted"
+            size="sm"
             disabled={installing || !updateInfo.assetName}
             onClick={onInstall}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white font-semibold transition shadow-md shadow-indigo-500/25"
+            icon={<Download />}
+            iconPosition="start"
+            className="bg-indigo-500 text-white"
           >
-            <Download className="w-3.5 h-3.5" />
             {installing
               ? progress?.stage === "verifying"
                 ? "Verifying..."
@@ -82,26 +92,14 @@ export const UpdateBanner: React.FC<Props> = ({
                 ? "Installing..."
                 : `${Math.round(progress?.percent || 0)}%`
               : "Update Now"}
-          </button>
-          <button
-            onClick={onSkip}
-            className="px-2 py-1 rounded text-indigo-300/70 hover:text-indigo-200 hover:bg-white/5 transition"
-          >
-            Skip
-          </button>
-          <button
-            onClick={onDismiss}
-            className="p-1 rounded text-indigo-300/70 hover:text-white hover:bg-white/10 transition"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          </GlassButton>
         </div>
       </div>
 
       {/* Live download / verify progress */}
       {progress && (
-        <div className="mt-2 flex items-center gap-3">
-          <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+        <div className="mt-2.5 flex items-center gap-3">
+          <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-sky-400 via-indigo-400 to-purple-400 transition-all duration-150"
               style={{ width: `${Math.max(4, progress.percent)}%` }}
@@ -119,7 +117,7 @@ export const UpdateBanner: React.FC<Props> = ({
 
       {/* Collapsible GitHub Release Notes */}
       {expanded && updateInfo.releaseNotes && (
-        <div className="mt-2.5 p-3 rounded-lg bg-[#0b0e14]/80 border border-indigo-500/20 text-slate-300 whitespace-pre-wrap font-mono text-[11px] max-h-40 overflow-y-auto">
+        <div className="mt-2.5 p-3 rounded-xl bg-black/45 border border-white/10 text-slate-200 whitespace-pre-wrap font-mono text-[11px] max-h-40 overflow-y-auto">
           {updateInfo.releaseNotes}
         </div>
       )}

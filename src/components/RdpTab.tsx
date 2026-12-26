@@ -24,6 +24,14 @@ import {
   type FrameGenMode,
   type FrameGenStats,
 } from "./RdpFrameGenerator";
+import {
+  GlassBadge,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassCard,
+} from "./liquid-glass";
 
 interface Props {
   tab: WorkspaceTab;
@@ -431,32 +439,32 @@ export const RdpTab: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#070a10] select-none">
-      {/* RDP Control Bar */}
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#111622] border-b border-slate-800/80 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="flex flex-col h-full w-full bg-[#05070e] select-none">
+      {/* RDP Control Bar — uniform 32px (sm) Liquid Glass controls */}
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2 nx-header text-xs shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
             className={`inline-block w-2 h-2 rounded-full shrink-0 ${
               tab.status === "connected"
-                ? "bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.7)]"
+                ? "bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.8)]"
                 : tab.status === "connecting"
                 ? "bg-amber-400 animate-pulse"
                 : "bg-rose-500"
             }`}
           />
-          <Monitor className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-          <span className="font-medium text-slate-200 truncate">{tab.title}</span>
-          <span className="text-[11px] font-mono text-slate-500 hidden sm:inline">
+          <Monitor className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+          <span className="font-semibold text-white truncate">{tab.title}</span>
+          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
             {resolution.width}×{resolution.height}
           </span>
           {tab.status === "connected" && (
-            <div className="hidden md:flex items-center gap-1.5">
+            <div className="hidden md:flex items-center gap-2">
               {stats.egfxActive && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-semibold">
+                <GlassBadge className="bg-emerald-500 text-white shrink-0">
                   EGFX
-                </span>
+                </GlassBadge>
               )}
-              <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 text-[10px] font-mono">
+              <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-200 text-[10px] font-mono">
                 {frameGenMode === "off"
                   ? `${stats.serverFps} FPS`
                   : `${stats.serverFps} → ${stats.renderFps} FPS`}
@@ -465,161 +473,161 @@ export const RdpTab: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1 flex-wrap">
-          {/* Frame Generator Mode Pill */}
-          <button
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {/* Frame Generator Mode */}
+          <GlassButton
+            material={frameGenMode === "off" ? "clear" : "tinted"}
+            size="sm"
+            icon={<Sparkles />}
+            iconPosition="start"
             onClick={cycleFrameGen}
             title="Cycle RDP Frame Generator: OFF / Smooth (60-120fps interpolation) / Ultra (+ predictive zero-lag scroll)"
-            className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition border ${
+            className={
               frameGenMode === "ultra"
-                ? "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40"
+                ? "bg-fuchsia-600 text-white"
                 : frameGenMode === "smooth"
-                ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
-                : "bg-slate-800/70 text-slate-400 border-slate-700/60 hover:text-slate-200"
-            }`}
+                ? "bg-indigo-600 text-white"
+                : ""
+            }
           >
-            <Sparkles className="w-3 h-3" />
-            <span>
-              FG: {frameGenMode === "ultra" ? "Ultra" : frameGenMode === "smooth" ? "Smooth" : "Off"}
-            </span>
-          </button>
+            FG: {frameGenMode === "ultra" ? "Ultra" : frameGenMode === "smooth" ? "Smooth" : "Off"}
+          </GlassButton>
 
-          {/* Scroll Sensitivity Pill */}
-          <button
-            onClick={cycleScrollSpeed}
-            title="Adjust scroll wheel/trackpad sensitivity"
-            className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800/70 hover:bg-slate-700 text-slate-300 text-[11px] font-mono transition"
-          >
-            <Gauge className="w-3 h-3 text-sky-400" />
-            <span>{scrollSpeed}×</span>
-          </button>
-
-          <button
-            onClick={() => sendImmediateInput({ kind: "send_ctrl_alt_del" })}
-            title="Send Ctrl+Alt+Del"
-            className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition"
-          >
-            <Keyboard className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden xl:inline">Ctrl+Alt+Del</span>
-          </button>
-          <button
-            onClick={() => sendImmediateInput({ kind: "send_win_key" })}
-            title="Send Windows / Super Key"
-            className="px-2 py-1 rounded hover:bg-slate-800 text-slate-300 transition hidden sm:inline"
-          >
-            Win
-          </button>
-          <button
-            onClick={() => sendImmediateInput({ kind: "send_alt_tab" })}
-            title="Send Alt+Tab"
-            className="px-2 py-1 rounded hover:bg-slate-800 text-slate-300 transition hidden lg:inline"
-          >
-            Alt+Tab
-          </button>
-          <button
-            onClick={handlePasteClipboard}
-            title="Type local clipboard text into remote desktop"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 transition"
-          >
-            <ClipboardPaste className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleDynamicResize}
-            title="Resize remote desktop to fit this window (MS-RDPEDISP)"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 transition"
-          >
-            <Scaling className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setFitMode((m) => (m === "fit" ? "native" : "fit"))}
-            title="Toggle Fit-to-Window vs 1:1 pixel scaling"
-            className={`px-2 py-1 rounded text-[11px] font-medium transition ${
-              fitMode === "fit"
-                ? "bg-indigo-500/20 text-indigo-300"
-                : "hover:bg-slate-800 text-slate-400"
-            }`}
-          >
-            {fitMode === "fit" ? "Fit" : "1:1"}
-          </button>
-          <button
-            onClick={handleScreenshot}
-            title="Save PNG screenshot"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 transition"
-          >
-            <Camera className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleLaunchNative}
-            title="Open in external OS Remote Desktop client (mstsc / Windows App)"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 transition"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={toggleFullscreen}
-            title="Toggle Fullscreen"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 transition"
-          >
-            {isFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5" />
-            )}
-          </button>
-          <button
-            onClick={() => setReconnectTick((t) => t + 1)}
-            title="Reconnect RDP session"
-            className="p-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-emerald-400 transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
+          {/* Grouped RDP Controls */}
+          <GlassButtonGroup size="sm" aria-label="RDP session actions">
+            <GlassButtonGroupItem
+              onClick={cycleScrollSpeed}
+              title="Adjust scroll wheel/trackpad sensitivity"
+            >
+              <Gauge className="text-sky-300" />
+              <span className="font-mono">{scrollSpeed}×</span>
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              onClick={() => sendImmediateInput({ kind: "send_ctrl_alt_del" })}
+              title="Send Ctrl+Alt+Del"
+              aria-label="Send Ctrl+Alt+Del"
+            >
+              <Keyboard className="text-amber-300" />
+              <span className="hidden xl:inline">CAD</span>
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => sendImmediateInput({ kind: "send_win_key" })}
+              title="Send Windows / Super Key"
+              className="hidden sm:inline-flex"
+            >
+              Win
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => sendImmediateInput({ kind: "send_alt_tab" })}
+              title="Send Alt+Tab"
+              className="hidden lg:inline-flex"
+            >
+              Alt+Tab
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              onClick={handlePasteClipboard}
+              title="Type local clipboard text into remote desktop"
+              aria-label="Paste clipboard text"
+            >
+              <ClipboardPaste />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={handleDynamicResize}
+              title="Resize remote desktop to fit this window (MS-RDPEDISP)"
+              aria-label="Dynamic resize"
+            >
+              <Scaling />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => setFitMode((m) => (m === "fit" ? "native" : "fit"))}
+              title="Toggle Fit-to-Window vs 1:1 pixel scaling"
+              className={fitMode === "fit" ? "text-indigo-300" : ""}
+            >
+              {fitMode === "fit" ? "Fit" : "1:1"}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              onClick={handleScreenshot}
+              title="Save PNG screenshot"
+              aria-label="Save screenshot"
+            >
+              <Camera />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={handleLaunchNative}
+              title="Open in external OS Remote Desktop client"
+              aria-label="Launch native RDP"
+            >
+              <ExternalLink />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={toggleFullscreen}
+              title="Toggle Fullscreen"
+              aria-label="Toggle fullscreen"
+            >
+              {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => setReconnectTick((t) => t + 1)}
+              title="Reconnect RDP session"
+              aria-label="Reconnect RDP"
+              className="text-emerald-300"
+            >
+              <RefreshCw />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
       </div>
 
       {/* RDP Viewport */}
       <div
         ref={wrapperRef}
-        className={`flex-1 min-h-0 w-full relative flex items-center justify-center bg-[#05070c] ${
+        className={`flex-1 min-h-0 w-full relative flex items-center justify-center bg-[#04060c] ${
           fitMode === "native" ? "overflow-auto" : "overflow-hidden"
         }`}
       >
         {tab.status === "connecting" && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#070a10]/90 backdrop-blur-sm gap-3">
-            <div className="w-10 h-10 rounded-full border-2 border-purple-500/30 border-t-purple-400 animate-spin" />
-            <div className="text-sm font-medium text-slate-200">
-              Negotiating TLS + NLA + MS-RDPEGFX...
-            </div>
-            <div className="text-xs text-slate-500">
-              {tab.host?.hostname}:{tab.host?.port}
-            </div>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-md p-6">
+            <GlassCard className="rounded-[28px] px-8 py-6 flex flex-col items-center gap-3 text-center">
+              <div className="w-10 h-10 rounded-full border-2 border-purple-400/30 border-t-purple-300 animate-spin" />
+              <div className="text-sm font-semibold text-white">
+                Negotiating TLS + NLA + MS-RDPEGFX...
+              </div>
+              <div className="text-xs font-mono text-slate-300/75">
+                {tab.host?.hostname}:{tab.host?.port}
+              </div>
+            </GlassCard>
           </div>
         )}
 
         {(tab.status === "error" || tab.status === "disconnected") && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#070a10]/92 backdrop-blur-sm p-6 text-center gap-3">
-            <ShieldAlert className="w-10 h-10 text-rose-400" />
-            <div className="text-base font-semibold text-slate-100">
-              {tab.status === "error" ? "RDP Connection Failed" : "RDP Session Ended"}
-            </div>
-            {tab.errorMessage && (
-              <p className="text-xs text-slate-400 max-w-md font-mono bg-slate-900/90 border border-slate-800 rounded-lg p-3">
-                {tab.errorMessage}
-              </p>
-            )}
-            <div className="flex items-center gap-2 mt-2">
-              <button
-                onClick={() => setReconnectTick((t) => t + 1)}
-                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium transition"
-              >
-                Reconnect
-              </button>
-              <button
-                onClick={handleLaunchNative}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition"
-              >
-                Launch Native OS Client
-              </button>
-            </div>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 backdrop-blur-md p-6">
+            <GlassCard className="w-full max-w-md rounded-[30px] p-7 text-center flex flex-col items-center gap-3">
+              <ShieldAlert className="w-10 h-10 text-rose-400" />
+              <div className="text-base font-semibold text-white">
+                {tab.status === "error" ? "RDP Connection Failed" : "RDP Session Ended"}
+              </div>
+              {tab.errorMessage && (
+                <p className="text-xs text-slate-300 w-full font-mono bg-black/45 border border-white/10 rounded-2xl p-3">
+                  {tab.errorMessage}
+                </p>
+              )}
+              <div className="flex items-center gap-3 mt-2">
+                <GlassButton
+                  material="tinted"
+                  size="md"
+                  onClick={() => setReconnectTick((t) => t + 1)}
+                  className="bg-purple-600 text-white"
+                >
+                  Reconnect
+                </GlassButton>
+                <GlassButton size="md" onClick={handleLaunchNative}>
+                  Native OS Client
+                </GlassButton>
+              </div>
+            </GlassCard>
           </div>
         )}
 

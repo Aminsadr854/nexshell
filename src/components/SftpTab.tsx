@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { api, formatBytes } from "../api";
+import { GlassButton, GlassCard } from "./liquid-glass";
 import type {
   SftpFileEntry,
   TransferProgressEvent,
@@ -277,38 +278,40 @@ export const SftpTab: React.FC<Props> = ({
     showHidden ? list : list.filter((e) => !e.name.startsWith("."));
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0b0e14] text-xs">
+    <div className="flex flex-col h-full w-full text-xs overflow-hidden">
       {/* SFTP Top Bar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-[#111622] border-b border-slate-800">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-4 py-2 nx-header shrink-0">
+        <div className="flex items-center gap-2.5">
           <span
             className={`w-2 h-2 rounded-full ${
-              tab.status === "connected" ? "bg-emerald-400" : "bg-amber-400"
+              tab.status === "connected"
+                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+                : "bg-amber-400 animate-pulse"
             }`}
           />
-          <span className="font-semibold text-slate-200">
+          <span className="font-semibold text-white">
             Dual-Pane SFTP — {tab.title}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
+        <div className="flex items-center gap-2.5">
+          <GlassButton
+            size="sm"
+            icon={showHidden ? <Eye /> : <EyeOff />}
+            iconPosition="start"
             onClick={() => setShowHidden((h) => !h)}
-            className={`flex items-center gap-1 px-2 py-1 rounded transition ${
-              showHidden
-                ? "bg-indigo-500/20 text-indigo-300"
-                : "bg-slate-800/70 text-slate-400 hover:text-slate-200"
-            }`}
           >
-            {showHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             Hidden Files
-          </button>
-          <button
+          </GlassButton>
+          <GlassButton
+            material="tinted"
+            size="sm"
+            icon={<Upload />}
+            iconPosition="start"
             onClick={() => handleUploadSelected(undefined)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600/90 hover:bg-sky-500 text-white font-medium transition"
+            className="bg-sky-600 text-white"
           >
-            <Upload className="w-3.5 h-3.5" />
             Upload File...
-          </button>
+          </GlassButton>
         </div>
       </div>
 
@@ -593,68 +596,83 @@ export const SftpTab: React.FC<Props> = ({
 
       {/* Inline Remote Text File Editor Modal */}
       {editorFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-6">
-          <div className="flex flex-col w-full max-w-4xl h-[80vh] bg-[#111622] border border-slate-700/80 rounded-xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 bg-[#151c2c] border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-6">
+          <GlassCard
+            surface="liquid"
+            blur={12}
+            tint={0.74}
+            className="flex flex-col w-full max-w-4xl h-[80vh] rounded-[30px] p-0 overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
               <div className="flex items-center gap-2 font-mono text-xs text-sky-300 truncate">
                 <FileCode className="w-4 h-4 shrink-0" />
                 {editorFile.path}
               </div>
-              <div className="flex items-center gap-2">
-                <button
+              <div className="flex items-center gap-2.5">
+                <GlassButton
+                  material="tinted"
+                  size="sm"
+                  icon={<Save />}
+                  iconPosition="start"
                   onClick={handleSaveEditor}
                   disabled={savingEditor}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-50"
+                  className="bg-indigo-600 text-white"
                 >
-                  <Save className="w-3.5 h-3.5" />
                   {savingEditor ? "Saving..." : "Save to Server"}
-                </button>
-                <button
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  icon={<X />}
+                  aria-label="Close editor"
                   onClick={() => setEditorFile(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                  className="w-8 !px-0"
+                />
               </div>
             </div>
             <textarea
               value={editorFile.content}
               onChange={(e) => setEditorFile({ ...editorFile, content: e.target.value })}
               spellCheck={false}
-              className="flex-1 w-full p-4 bg-[#0b0e14] text-slate-200 font-mono text-xs leading-relaxed focus:outline-none resize-none"
+              className="flex-1 w-full p-5 bg-black/45 text-slate-100 font-mono text-xs leading-relaxed focus:outline-none resize-none"
             />
-          </div>
+          </GlassCard>
         </div>
       )}
 
       {/* Quick Prompt Modal (mkdir / rename / chmod) */}
       {promptModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-[#121826] border border-slate-700 rounded-xl p-4 shadow-2xl">
-            <h3 className="text-sm font-semibold text-slate-100 mb-3">{promptModal.title}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4">
+          <GlassCard
+            surface="liquid"
+            blur={12}
+            tint={0.74}
+            className="w-full max-w-sm rounded-[28px] p-5"
+          >
+            <h3 className="text-sm font-semibold text-white mb-3">
+              {promptModal.title}
+            </h3>
             <input
               autoFocus
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
               placeholder={promptModal.mode === "chmod" ? "e.g. 755" : "Enter name..."}
-              className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-slate-100 font-mono text-xs focus:outline-none focus:border-indigo-500"
+              className="w-full px-3.5 py-2.5 rounded-xl nx-field font-mono text-xs"
             />
-            <div className="flex justify-end gap-2 mt-4">
-              <button
-                onClick={() => setPromptModal(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
-              >
+            <div className="flex justify-end gap-2.5 mt-4">
+              <GlassButton size="sm" onClick={() => setPromptModal(null)}>
                 Cancel
-              </button>
-              <button
+              </GlassButton>
+              <GlassButton
+                material="tinted"
+                size="sm"
                 onClick={submitPrompt}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+                className="bg-indigo-600 text-white"
               >
                 Confirm
-              </button>
+              </GlassButton>
             </div>
-          </div>
+          </GlassCard>
         </div>
       )}
     </div>

@@ -2,6 +2,14 @@ import React, { useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Code2, Copy, Edit3, Play, Plus, Trash2, X } from "lucide-react";
 import type { SnippetEntry } from "../types";
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassCard,
+} from "./liquid-glass";
+import { Switch } from "./liquid-glass/controls/Switch";
 
 interface Props {
   snippets: SnippetEntry[];
@@ -9,7 +17,11 @@ interface Props {
   onSave: (snippet: SnippetEntry) => void;
   onDelete: (snippetId: string) => void;
   onRun: (snippet: SnippetEntry) => void;
-  onNotify: (type: "info" | "success" | "error" | "warning", title: string, detail?: string) => void;
+  onNotify: (
+    type: "info" | "success" | "error" | "warning",
+    title: string,
+    detail?: string
+  ) => void;
 }
 
 export const SnippetsView: React.FC<Props> = ({
@@ -36,179 +48,216 @@ export const SnippetsView: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#0b0e14] overflow-hidden">
-      <div className="px-6 py-4 border-b border-slate-800/80 bg-[#0d111a]/70 flex items-center justify-between gap-3">
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="px-6 py-4 nx-header flex items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-lg font-bold text-white tracking-tight">Command Snippets</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="text-lg font-bold text-white tracking-tight">
+            Command Snippets
+          </h1>
+          <p className="text-xs text-slate-300/75 mt-0.5">
             Save reusable DevOps one-liners and execute them in one click on active terminals
           </p>
         </div>
-        <button
+        <GlassButton
+          material="tinted"
+          size="md"
+          icon={<Plus />}
+          iconPosition="start"
           onClick={openNew}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+          className="bg-indigo-600 text-white"
         >
-          <Plus className="w-3.5 h-3.5" /> New Snippet
-        </button>
+          New Snippet
+        </GlassButton>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {snippets.map((s) => (
-            <div
-              key={s.id}
-              className="bg-[#111622] border border-slate-800 rounded-2xl p-4 flex flex-col gap-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Code2 className="w-4 h-4 text-amber-400 shrink-0" />
-                    <h3 className="text-sm font-semibold text-white truncate">{s.name}</h3>
-                    {s.category && (
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">
-                        {s.category}
-                      </span>
+      <div className="flex-1 overflow-y-auto p-6 pb-28">
+        {snippets.length === 0 ? (
+          <div className="h-full flex items-center justify-center py-10">
+            <GlassCard className="w-full max-w-md rounded-[30px] p-8 text-center">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-amber-300 mb-4">
+                <Code2 className="w-8 h-8" />
+              </div>
+              <h2 className="text-base font-semibold text-white">No snippets yet</h2>
+              <p className="text-xs text-slate-300/80 mt-1.5 leading-relaxed">
+                Store frequent Docker, systemd, or diagnostic commands and launch them directly inside any SSH or Local shell tab.
+              </p>
+            </GlassCard>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {snippets.map((s) => (
+              <div
+                key={s.id}
+                className="nx-panel nx-panel-hover rounded-[24px] p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Code2 className="w-4 h-4 text-amber-300 shrink-0" />
+                      <h3 className="text-sm font-semibold text-white truncate">
+                        {s.name}
+                      </h3>
+                      {s.category && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/[0.08] border border-white/[0.08] text-[10px] text-slate-200">
+                          {s.category}
+                        </span>
+                      )}
+                    </div>
+                    {s.description && (
+                      <p className="text-xs text-slate-300/75 mt-1">{s.description}</p>
                     )}
                   </div>
-                  {s.description && (
-                    <p className="text-xs text-slate-400 mt-1">{s.description}</p>
-                  )}
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {hasActiveTerminal && (
+                      <GlassButton
+                        material="tinted"
+                        size="sm"
+                        icon={<Play />}
+                        iconPosition="start"
+                        onClick={() => onRun(s)}
+                        className="bg-emerald-600 text-white"
+                      >
+                        Run
+                      </GlassButton>
+                    )}
+                    <GlassButtonGroup size="sm" aria-label={`Snippet ${s.name} actions`}>
+                      <GlassButtonGroupItem
+                        aria-label="Copy command"
+                        title="Copy command"
+                        onClick={() => {
+                          writeText(s.command)
+                            .then(() => onNotify("success", "Command copied"))
+                            .catch(() => {});
+                        }}
+                      >
+                        <Copy />
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupItem
+                        aria-label="Edit snippet"
+                        title="Edit snippet"
+                        onClick={() => setEditing(structuredClone(s))}
+                      >
+                        <Edit3 />
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupSeparator />
+                      <GlassButtonGroupItem
+                        aria-label="Delete snippet"
+                        title="Delete snippet"
+                        onClick={() => onDelete(s.id)}
+                        className="text-rose-300"
+                      >
+                        <Trash2 />
+                      </GlassButtonGroupItem>
+                    </GlassButtonGroup>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  {hasActiveTerminal && (
-                    <button
-                      onClick={() => onRun(s)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold"
-                    >
-                      <Play className="w-3 h-3" /> Run
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      writeText(s.command)
-                        .then(() => onNotify("success", "Command copied"))
-                        .catch(() => {});
-                    }}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200"
-                    title="Copy command"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setEditing(structuredClone(s))}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => onDelete(s.id)}
-                    className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-500 hover:text-rose-400"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <pre className="p-3.5 rounded-2xl bg-black/40 border border-white/[0.08] text-xs font-mono text-sky-300 overflow-x-auto whitespace-pre-wrap">
+                  {s.command}
+                </pre>
               </div>
-
-              <pre className="p-3 rounded-xl bg-[#0b0e14] border border-slate-800/80 text-xs font-mono text-sky-300 overflow-x-auto whitespace-pre-wrap">
-                {s.command}
-              </pre>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!editing.name.trim() || !editing.command.trim()) return;
-              onSave(editing);
-              setEditing(null);
-            }}
-            className="w-full max-w-lg bg-[#111622] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden text-xs"
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4">
+          <GlassCard
+            surface="liquid"
+            blur={12}
+            tint={0.72}
+            className="w-full max-w-lg rounded-[32px] p-0 overflow-visible"
           >
-            <div className="flex items-center justify-between px-5 py-3.5 bg-[#151c2c] border-b border-slate-800">
-              <h3 className="text-sm font-semibold text-white">
-                {editing.id ? "Edit Snippet" : "New Snippet"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="p-1 rounded hover:bg-slate-800 text-slate-400"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 mb-1">Name *</label>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!editing.name.trim() || !editing.command.trim()) return;
+                onSave(editing);
+                setEditing(null);
+              }}
+              className="text-xs"
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <h3 className="text-sm font-semibold text-white">
+                  {editing.id ? "Edit Snippet" : "New Snippet"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="p-1.5 rounded-full hover:bg-white/10 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-slate-300 font-medium">Name *</label>
+                    <input
+                      required
+                      value={editing.name}
+                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl nx-field"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-slate-300 font-medium">Category</label>
+                    <input
+                      value={editing.category}
+                      onChange={(e) =>
+                        setEditing({ ...editing, category: e.target.value })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl nx-field"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-slate-300 font-medium">Description</label>
                   <input
+                    value={editing.description}
+                    onChange={(e) =>
+                      setEditing({ ...editing, description: e.target.value })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl nx-field"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-slate-300 font-medium">Command *</label>
+                  <textarea
                     required
-                    value={editing.name}
-                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
+                    rows={4}
+                    value={editing.command}
+                    onChange={(e) => setEditing({ ...editing, command: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl nx-field text-sky-300 font-mono"
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">Category</label>
-                  <input
-                    value={editing.category}
-                    onChange={(e) => setEditing({ ...editing, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-slate-400 mb-1">Description</label>
-                <input
-                  value={editing.description}
-                  onChange={(e) =>
-                    setEditing({ ...editing, description: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-400 mb-1">Command *</label>
-                <textarea
-                  required
-                  rows={4}
-                  value={editing.command}
-                  onChange={(e) => setEditing({ ...editing, command: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-sky-300 font-mono"
-                />
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer text-slate-300">
-                <input
-                  type="checkbox"
+                <Switch
+                  size="sm"
+                  color="#6366f1"
                   checked={editing.autoEnter}
-                  onChange={(e) =>
-                    setEditing({ ...editing, autoEnter: e.target.checked })
-                  }
-                  className="accent-indigo-500"
+                  onChange={(checked) => setEditing({ ...editing, autoEnter: checked })}
+                  label="Automatically press Enter after sending command"
                 />
-                Automatically press Enter after sending command
-              </label>
-            </div>
-            <div className="flex justify-end gap-2 px-5 py-3.5 bg-[#151c2c] border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-              >
-                Save Snippet
-              </button>
-            </div>
-          </form>
+              </div>
+
+              <div className="flex justify-end gap-2.5 px-6 py-4 border-t border-white/10">
+                <GlassButton size="md" onClick={() => setEditing(null)}>
+                  Cancel
+                </GlassButton>
+                <GlassButton
+                  type="submit"
+                  material="tinted"
+                  size="md"
+                  className="bg-indigo-600 text-white"
+                >
+                  Save Snippet
+                </GlassButton>
+              </div>
+            </form>
+          </GlassCard>
         </div>
       )}
     </div>

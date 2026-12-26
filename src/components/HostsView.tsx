@@ -15,6 +15,15 @@ import {
   Upload,
 } from "lucide-react";
 import type { HostEntry, Protocol } from "../types";
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassCard,
+  GlassTabs,
+} from "./liquid-glass";
+import { GlassInput } from "./liquid-glass/glass-input";
 
 interface Props {
   hosts: HostEntry[];
@@ -83,93 +92,98 @@ export const HostsView: React.FC<Props> = ({
   }, [hosts, search, protocolFilter, selectedGroup]);
 
   return (
-    <div className="h-full flex flex-col bg-[#0b0e14] overflow-hidden">
-      {/* Header Toolbar */}
-      <div className="px-6 py-4 border-b border-slate-800/80 bg-[#0d111a]/70 flex flex-wrap items-center justify-between gap-3">
+    <div className="h-full flex flex-col overflow-hidden">
+      {/* Header Toolbar — uniform 40px (md) glass controls with ≥ 10px separation */}
+      <div className="px-6 py-4 nx-header flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div>
-          <h1 className="text-lg font-bold text-white tracking-tight">Hosts & Connections</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="text-lg font-bold text-white tracking-tight">
+            Hosts & Connections
+          </h1>
+          <p className="text-xs text-slate-300/75 mt-0.5">
             {hosts.length} saved host{hosts.length === 1 ? "" : "s"} • SSH, SFTP & pure-Rust IronRDP
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={onOpenLocalTerminal}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-medium transition"
-          >
-            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-            Local Shell
-          </button>
-          <button
-            onClick={onImportSshConfig}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-medium transition"
-          >
-            <Import className="w-3.5 h-3.5 text-sky-400" />
-            Import ~/.ssh/config
-          </button>
-          <button
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <GlassButtonGroup size="md" aria-label="Quick tools">
+            <GlassButtonGroupItem onClick={onOpenLocalTerminal}>
+              <Terminal className="text-emerald-300" />
+              Local Shell
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem onClick={onImportSshConfig}>
+              <Import className="text-sky-300" />
+              Import SSH Config
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+
+          <GlassButton
+            material="tinted"
+            size="md"
+            icon={<Monitor />}
+            iconPosition="start"
             onClick={() => onNewHost("rdp")}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600/90 hover:bg-purple-500 text-white text-xs font-semibold transition"
+            className="bg-purple-600 text-white"
           >
-            <Monitor className="w-3.5 h-3.5" />
             New RDP
-          </button>
-          <button
+          </GlassButton>
+
+          <GlassButton
+            material="tinted"
+            size="md"
+            icon={<Plus />}
+            iconPosition="start"
             onClick={() => onNewHost("ssh")}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-500/20 transition"
+            className="bg-indigo-600 text-white"
           >
-            <Plus className="w-3.5 h-3.5" />
-            New SSH Host
-          </button>
+            New SSH
+          </GlassButton>
         </div>
       </div>
 
-      {/* Filter Row */}
-      <div className="px-6 py-3 border-b border-slate-800/60 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-md">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
+      {/* Filter Row — matched 40px (md) GlassInput + GlassTabs traveling lens */}
+      <div className="px-6 py-3 border-b border-white/[0.07] bg-black/15 flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex-1 min-w-[220px] max-w-md">
+          <GlassInput
+            size="md"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by label, host, user, group, or tag..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#111622] border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            onValueChange={setSearch}
+            start={<Search />}
+            placeholder="Search host, user, group, or tag..."
+            clearLabel="Clear search"
+            className="!w-full"
           />
         </div>
 
-        <div className="inline-flex rounded-xl bg-[#111622] p-1 border border-slate-800 text-xs">
-          {(["all", "ssh", "rdp"] as const).map((p) => (
-            <button
-              key={p}
-              onClick={() => setProtocolFilter(p)}
-              className={`px-3 py-1 rounded-lg uppercase font-semibold tracking-wide transition ${
-                protocolFilter === p
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
+        <GlassTabs<"all" | "ssh" | "rdp">
+          aria-label="Filter by protocol"
+          size="md"
+          value={protocolFilter}
+          onValueChange={setProtocolFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "ssh", label: "SSH", icon: <Terminal /> },
+            { value: "rdp", label: "RDP", icon: <Monitor /> },
+          ]}
+        />
 
-        <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto text-xs py-0.5">
           <button
             onClick={() => setSelectedGroup("__all__")}
-            className={`px-2.5 py-1 rounded-lg border transition whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-full border transition whitespace-nowrap cursor-pointer ${
               selectedGroup === "__all__"
-                ? "bg-slate-800 border-slate-600 text-white"
-                : "border-transparent text-slate-400 hover:bg-slate-800/60"
+                ? "bg-white/14 border-white/25 text-white font-medium"
+                : "border-white/[0.06] bg-white/[0.03] text-slate-300/75 hover:bg-white/[0.08] hover:text-white"
             }`}
           >
             All ({hosts.length})
           </button>
           <button
             onClick={() => setSelectedGroup("__favorites__")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border transition whitespace-nowrap ${
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-full border transition whitespace-nowrap cursor-pointer ${
               selectedGroup === "__favorites__"
-                ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                : "border-transparent text-slate-400 hover:bg-slate-800/60"
+                ? "bg-amber-400/20 border-amber-400/40 text-amber-200 font-medium"
+                : "border-white/[0.06] bg-white/[0.03] text-slate-300/75 hover:bg-white/[0.08] hover:text-white"
             }`}
           >
             <Star className="w-3 h-3" /> Favorites
@@ -178,10 +192,10 @@ export const HostsView: React.FC<Props> = ({
             <button
               key={g}
               onClick={() => setSelectedGroup(g)}
-              className={`px-2.5 py-1 rounded-lg border transition whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-full border transition whitespace-nowrap cursor-pointer ${
                 selectedGroup === g
-                  ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-300"
-                  : "border-transparent text-slate-400 hover:bg-slate-800/60"
+                  ? "bg-indigo-400/20 border-indigo-400/40 text-indigo-200 font-medium"
+                  : "border-white/[0.06] bg-white/[0.03] text-slate-300/75 hover:bg-white/[0.08] hover:text-white"
               }`}
             >
               {g} ({count})
@@ -190,43 +204,55 @@ export const HostsView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Host Cards Grid */}
-      <div className="flex-1 overflow-y-auto p-6">
+      {/* Host Cards Grid (extra bottom padding so cards glide behind the floating GlassTabBar dock) */}
+      <div className="flex-1 overflow-y-auto p-6 pb-28">
         {filtered.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto py-16">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center text-indigo-400 mb-4">
-              <Server className="w-8 h-8" />
-            </div>
-            <h2 className="text-base font-semibold text-white">
-              {hosts.length === 0 ? "No hosts yet" : "No matching hosts"}
-            </h2>
-            <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-              {hosts.length === 0
-                ? "Create your first SSH or Windows RDP connection, import your existing ~/.ssh/config, or press Cmd/Ctrl+K for Quick Connect."
-                : "Try clearing your search filter or switching groups."}
-            </p>
-            {hosts.length === 0 && (
-              <div className="flex items-center gap-2.5 mt-5">
-                <button
-                  onClick={() => onNewHost("ssh")}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add SSH Host
-                </button>
-                <button
-                  onClick={() => onNewHost("rdp")}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
-                >
-                  <Monitor className="w-3.5 h-3.5" /> Add RDP Host
-                </button>
-                <button
-                  onClick={onImportSshConfig}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium"
-                >
-                  <Upload className="w-3.5 h-3.5" /> Import Config
-                </button>
+          <div className="h-full flex items-center justify-center py-10">
+            <GlassCard className="w-full max-w-lg rounded-[32px] p-8 text-center">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-300 mb-4">
+                <Server className="w-8 h-8" />
               </div>
-            )}
+              <h2 className="text-base font-semibold text-white">
+                {hosts.length === 0 ? "No hosts yet" : "No matching hosts"}
+              </h2>
+              <p className="text-xs text-slate-300/80 mt-1.5 leading-relaxed">
+                {hosts.length === 0
+                  ? "Create your first SSH or Windows RDP connection, import your existing ~/.ssh/config, or press ⌘K for Quick Connect."
+                  : "Try clearing your search filter or switching groups."}
+              </p>
+              {hosts.length === 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+                  <GlassButton
+                    material="tinted"
+                    size="md"
+                    icon={<Plus />}
+                    iconPosition="start"
+                    onClick={() => onNewHost("ssh")}
+                    className="bg-indigo-600 text-white"
+                  >
+                    Add SSH Host
+                  </GlassButton>
+                  <GlassButton
+                    material="tinted"
+                    size="md"
+                    icon={<Monitor />}
+                    iconPosition="start"
+                    onClick={() => onNewHost("rdp")}
+                    className="bg-purple-600 text-white"
+                  >
+                    Add RDP Host
+                  </GlassButton>
+                  <GlassButton
+                    size="md"
+                    icon={<Upload />}
+                    iconPosition="start"
+                    onClick={onImportSshConfig}
+                  >
+                    Import Config
+                  </GlassButton>
+                </div>
+              )}
+            </GlassCard>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -237,15 +263,15 @@ export const HostsView: React.FC<Props> = ({
                 <div
                   key={host.id}
                   onDoubleClick={() => onConnect(host)}
-                  className="group relative bg-[#111622] hover:bg-[#141a28] border border-slate-800/90 hover:border-slate-700 rounded-2xl p-4 transition flex flex-col justify-between gap-3 cursor-pointer shadow-sm"
+                  className="group relative nx-panel nx-panel-hover rounded-[24px] p-4 flex flex-col justify-between gap-3.5 cursor-pointer shadow-lg shadow-black/20"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
                       <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                         style={{
-                          backgroundColor: `${accent}1e`,
-                          border: `1px solid ${accent}44`,
+                          backgroundColor: `${accent}22`,
+                          border: `1px solid ${accent}52`,
                           color: accent,
                         }}
                       >
@@ -261,16 +287,17 @@ export const HostsView: React.FC<Props> = ({
                             {host.name}
                           </h3>
                           <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0"
+                            className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0"
                             style={{
-                              backgroundColor: `${accent}1a`,
+                              backgroundColor: `${accent}24`,
                               color: accent,
+                              border: `1px solid ${accent}44`,
                             }}
                           >
                             {host.protocol}
                           </span>
                         </div>
-                        <p className="text-xs font-mono text-slate-400 truncate mt-0.5">
+                        <p className="text-xs font-mono text-slate-300/75 truncate mt-0.5">
                           {host.username}@{host.hostname}:{host.port}
                         </p>
                       </div>
@@ -281,10 +308,10 @@ export const HostsView: React.FC<Props> = ({
                         e.stopPropagation();
                         onToggleFavorite(host);
                       }}
-                      className={`p-1 rounded-lg transition ${
+                      className={`p-1.5 rounded-full transition cursor-pointer ${
                         host.favorite
-                          ? "text-amber-400"
-                          : "text-slate-600 hover:text-amber-400"
+                          ? "text-amber-300 bg-amber-400/15"
+                          : "text-slate-500 hover:text-amber-300 hover:bg-white/10"
                       }`}
                       title="Toggle favorite"
                     >
@@ -295,38 +322,38 @@ export const HostsView: React.FC<Props> = ({
                     </button>
                   </div>
 
-                  {/* Metadata Badges */}
+                  {/* Metadata Pills */}
                   <div className="flex items-center flex-wrap gap-1.5 text-[10px]">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-800/80 text-slate-300">
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/[0.08] text-slate-200">
                       {host.group || "General"}
                     </span>
                     {host.protocol === "ssh" && host.sshOptions.jumpHostId && (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/25">
                         ProxyJump
                       </span>
                     )}
                     {host.protocol === "rdp" && host.rdpOptions.enableNla && (
-                      <span className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                      <span className="px-2.5 py-0.5 rounded-full bg-purple-400/15 text-purple-200 border border-purple-400/25">
                         NLA
                       </span>
                     )}
                     {host.tags.slice(0, 3).map((tag) => (
                       <span
                         key={tag}
-                        className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-slate-400"
+                        className="px-2.5 py-0.5 rounded-full bg-black/30 border border-white/[0.08] text-slate-300/80"
                       >
                         #{tag}
                       </span>
                     ))}
                   </div>
 
-                  {/* Action Bar */}
-                  <div className="flex items-center justify-between pt-2.5 border-t border-slate-800/70">
-                    <div className="flex items-center gap-1 text-[10px] text-slate-500">
+                  {/* Action Bar — uniform 32px (sm) glass controls */}
+                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.08] gap-2">
+                    <div className="flex items-center gap-1 text-[10px] text-slate-400 min-w-0">
                       {host.lastConnectedAt && (
                         <>
-                          <Clock className="w-3 h-3" />
-                          <span>
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
                             {new Date(host.lastConnectedAt).toLocaleDateString()}
                           </span>
                         </>
@@ -334,45 +361,56 @@ export const HostsView: React.FC<Props> = ({
                     </div>
 
                     <div
-                      className="flex items-center gap-1"
+                      className="flex items-center gap-2 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
+                      <GlassButton
+                        material="tinted"
+                        size="sm"
                         onClick={() => onConnect(host)}
-                        className="px-3 py-1.5 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white text-[11px] font-semibold transition"
+                        className={
+                          host.protocol === "rdp"
+                            ? "bg-purple-600 text-white"
+                            : "bg-indigo-600 text-white"
+                        }
                       >
                         Connect
-                      </button>
-                      {host.protocol === "ssh" && (
-                        <button
-                          onClick={() => onOpenSftp(host)}
-                          title="Open Dual-Pane SFTP"
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 transition"
+                      </GlassButton>
+
+                      <GlassButtonGroup size="sm" aria-label={`Actions for ${host.name}`}>
+                        {host.protocol === "ssh" && (
+                          <GlassButtonGroupItem
+                            aria-label="Open Dual-Pane SFTP"
+                            title="Open Dual-Pane SFTP"
+                            onClick={() => onOpenSftp(host)}
+                          >
+                            <FolderOpen className="text-sky-300" />
+                          </GlassButtonGroupItem>
+                        )}
+                        <GlassButtonGroupItem
+                          aria-label="Edit host"
+                          title="Edit host"
+                          onClick={() => onEditHost(host)}
                         >
-                          <FolderOpen className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => onEditHost(host)}
-                        title="Edit host"
-                        className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => onDuplicateHost(host)}
-                        title="Duplicate host"
-                        className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => onDeleteHost(host.id)}
-                        title="Delete host"
-                        className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                          <Edit3 />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupItem
+                          aria-label="Duplicate host"
+                          title="Duplicate host"
+                          onClick={() => onDuplicateHost(host)}
+                        >
+                          <Copy />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupSeparator />
+                        <GlassButtonGroupItem
+                          aria-label="Delete host"
+                          title="Delete host"
+                          onClick={() => onDeleteHost(host.id)}
+                          className="text-rose-300"
+                        >
+                          <Trash2 />
+                        </GlassButtonGroupItem>
+                      </GlassButtonGroup>
                     </div>
                   </div>
                 </div>

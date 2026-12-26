@@ -5,6 +5,7 @@ import {
   FolderOpen,
   KeyRound,
   Layers,
+  LayoutGrid,
   Lock,
   Monitor,
   Network,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { api, createEmptyHost, encodeUtf8ToBase64 } from "./api";
+import { AmbientBackdrop } from "./components/AmbientBackdrop";
 import { CommandPalette } from "./components/CommandPalette";
 import { HostKeyModal } from "./components/HostKeyModal";
 import { HostModal } from "./components/HostModal";
@@ -29,6 +31,17 @@ import { TerminalTab } from "./components/TerminalTab";
 import { TunnelsView } from "./components/TunnelsView";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { VaultLockScreen } from "./components/VaultLockScreen";
+import {
+  GlassButton,
+  GlassCard,
+  GlassSurfaceProvider,
+  type GlassSurface,
+} from "./components/liquid-glass";
+import {
+  GlassTabBar,
+  type GlassTabBarItem,
+} from "./components/liquid-glass/glass-tab-bar";
+import { GlassToaster, toast } from "./components/liquid-glass/glass-toast";
 import type {
   AppSettings,
   HostEntry,
@@ -46,10 +59,23 @@ import type {
   WorkspaceTab,
 } from "./types";
 
+const SURFACE_STORAGE_KEY = "nexshell:glass-surface";
+
+function readStoredSurface(): GlassSurface {
+  try {
+    const val = localStorage.getItem(SURFACE_STORAGE_KEY);
+    if (val === "hybrid" || val === "liquid" || val === "frosted") return val;
+  } catch {
+    // ignore storage restrictions
+  }
+  return "hybrid";
+}
+
 export default function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vault, setVault] = useState<VaultData | null>(null);
-  const [appVersion, setAppVersion] = useState("1.0.0");
+  const [appVersion, setAppVersion] = useState("1.2.0");
+  const [glassSurface, setGlassSurface] = useState<GlassSurface>(readStoredSurface);
 
   const [nav, setNav] = useState<NavSection>("hosts");
   const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
@@ -69,16 +95,23 @@ export default function App() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [settingsUpdateResult, setSettingsUpdateResult] = useState<UpdateInfo | null>(null);
 
-  // Toasts
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const handleSurfaceChange = useCallback((next: GlassSurface) => {
+    setGlassSurface(next);
+    try {
+      localStorage.setItem(SURFACE_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
 
+  // Official Liquid Glass toast notifications
   const notify = useCallback(
     (type: ToastMessage["type"], title: string, detail?: string) => {
-      const id = crypto.randomUUID();
-      setToasts((prev) => [...prev.slice(-3), { id, type, title, detail }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4200);
+      const opts = detail ? { description: detail } : undefined;
+      if (type === "success") toast.success(title, opts);
+      else if (type === "error") toast.error(title, opts);
+      else if (type === "warning") toast.warning(title, opts);
+      else toast.info(title, opts);
     },
     []
   );
@@ -123,15 +156,31 @@ export default function App() {
     };
   }, [notify]);
 
-  // Global Cmd/Ctrl+K command palette shortcut & Cmd/Ctrl+T local shell
+  // Global Cmd/Ctrl shortcuts: K (palette), T (local shell), 1..6 (sections)
   useEffect(() => {
+    const sectionOrder: NavSection[] = [
+      "hosts",
+      "workspace",
+      "tunnels",
+      "snippets",
+      "keys",
+      "settings",
+    ];
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") {
         e.preventDefault();
         setShowPalette((v) => !v);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "t") {
+      } else if (key === "t") {
         e.preventDefault();
         openLocalTerminal();
+      } else if (key >= "1" && key <= "6") {
+        const idx = parseInt(key, 10) - 1;
+        if (sectionOrder[idx]) {
+          e.preventDefault();
+          setNav(sectionOrder[idx]);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -414,178 +463,225 @@ export default function App() {
 
   if (!vaultStatus) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#0b0e14] text-slate-400 text-xs">
-        Initializing NexShell encrypted vault...
-      </div>
+      <GlassSurfaceProvider surface={glassSurface}>
+        <div className="relative h-screen w-screen flex items-center justify-center overflow-hidden">
+          <AmbientBackdrop />
+          <GlassCard className="relative z-10 px-6 py-4 rounded-3xl text-xs text-slate-200 flex items-center gap-3">
+            <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 animate-pulse" />
+            Initializing NexShell encrypted vault...
+          </GlassCard>
+        </div>
+        <GlassToaster side="top" align="end" title="NexShell" />
+      </GlassSurfaceProvider>
     );
   }
 
   if (vaultStatus.locked || !vault) {
     return (
-      <VaultLockScreen
-        onUnlock={async (pw) => {
-          const data = await api.vaultUnlock(pw);
-          setVault(data);
-          setVaultStatus({ ...vaultStatus, locked: false });
-        }}
-      />
+      <GlassSurfaceProvider surface={glassSurface}>
+        <VaultLockScreen
+          onUnlock={async (pw) => {
+            const data = await api.vaultUnlock(pw);
+            setVault(data);
+            setVaultStatus({ ...vaultStatus, locked: false });
+          }}
+        />
+        <GlassToaster side="top" align="end" title="NexShell" />
+      </GlassSurfaceProvider>
     );
   }
 
-  const navItems: Array<{
-    id: NavSection;
-    label: string;
-    icon: React.FC<{ className?: string }>;
-    badge?: number;
-  }> = [
-    { id: "hosts", label: "Hosts", icon: Server },
+  // Dock icon wrapper keeps Lucide strokes refined (20px) inside GlassTabBar's 28px icon slot
+  const dockIcon = (el: React.ReactNode) => (
+    <span className="flex items-center justify-center p-1">{el}</span>
+  );
+
+  const tabBarItems: GlassTabBarItem<NavSection>[] = [
     {
-      id: "workspace",
-      label: "Sessions",
-      icon: Layers,
-      badge: tabs.length || undefined,
+      value: "hosts",
+      label: "Hosts",
+      icon: dockIcon(<Server className="w-5 h-5" strokeWidth={1.8} />),
     },
-    { id: "tunnels", label: "Tunnels", icon: Network },
-    { id: "snippets", label: "Snippets", icon: Code2 },
-    { id: "keys", label: "Keys", icon: KeyRound },
-    { id: "settings", label: "Settings", icon: Settings },
+    {
+      value: "workspace",
+      label: tabs.length > 0 ? `Live (${tabs.length})` : "Sessions",
+      icon: dockIcon(<Layers className="w-5 h-5" strokeWidth={1.8} />),
+    },
+    {
+      value: "tunnels",
+      label: "Tunnels",
+      icon: dockIcon(<Network className="w-5 h-5" strokeWidth={1.8} />),
+    },
+    {
+      value: "snippets",
+      label: "Snippets",
+      icon: dockIcon(<Code2 className="w-5 h-5" strokeWidth={1.8} />),
+    },
+    {
+      value: "keys",
+      label: "Keys",
+      icon: dockIcon(<KeyRound className="w-5 h-5" strokeWidth={1.8} />),
+    },
+    {
+      value: "settings",
+      label: "Settings",
+      icon: dockIcon(<Settings className="w-5 h-5" strokeWidth={1.8} />),
+    },
   ];
 
   const hasActiveTerminal = tabs.some(
     (t) => (t.kind === "ssh" || t.kind === "local") && t.status === "connected"
   );
 
+  const showFloatingDock = !(nav === "workspace" && tabs.length > 0);
+
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0b0e14] text-slate-100 overflow-hidden">
-      {/* macOS / Desktop Integrated Title Bar + Workspace Tabs */}
-      <header className="h-10 bg-[#090c12] border-b border-slate-800/80 flex items-center select-none drag-region shrink-0">
-        {/* Safe inset for macOS traffic lights */}
-        <div className="w-20 shrink-0 hidden sm:block" />
-        <div className="flex items-center gap-2 pr-3 shrink-0 no-drag">
-          <div className="w-5 h-5 rounded-md bg-gradient-to-br from-sky-400 via-indigo-500 to-purple-500 flex items-center justify-center text-[10px] font-black text-white shadow">
-            N
-          </div>
-          <span className="text-xs font-bold tracking-tight text-white">NexShell</span>
-        </div>
+    <GlassSurfaceProvider surface={glassSurface}>
+      <div className="relative h-screen w-screen flex flex-col text-slate-100 overflow-hidden">
+        {/* Living Deep-Cosmos Aurora Backdrop behind translucent panels */}
+        <AmbientBackdrop />
 
-        {/* Open Session Tabs Strip */}
-        <div className="flex-1 flex items-center gap-1 overflow-x-auto h-full px-2 no-drag">
-          {tabs.map((tab) => {
-            const isActive = nav === "workspace" && activeTabId === tab.id;
-            return (
-              <div
-                key={tab.id}
-                onClick={() => {
-                  setActiveTabId(tab.id);
-                  setNav("workspace");
-                }}
-                className={`group flex items-center gap-2 px-3 py-1 rounded-lg text-[11px] max-w-[190px] cursor-pointer transition border ${
-                  isActive
-                    ? "bg-[#151c2c] border-indigo-500/40 text-white"
-                    : "bg-transparent border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-                }`}
+        {/* macOS / Desktop Integrated Translucent Title Bar + Open Session Tabs */}
+        <header className="relative z-20 h-12 nx-header flex items-center select-none drag-region shrink-0">
+          {/* Safe inset for macOS traffic lights */}
+          <div className="w-20 shrink-0 hidden sm:block" />
+
+          {/* Brand Pill — clicks back to Hosts Dashboard */}
+          <button
+            type="button"
+            onClick={() => setNav("hosts")}
+            className="flex items-center gap-2 pr-3 pl-1.5 py-1 rounded-full hover:bg-white/[0.06] transition shrink-0 no-drag cursor-pointer"
+            title="NexShell Dashboard (⌘1)"
+          >
+            <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-sky-400 via-indigo-500 to-purple-500 flex items-center justify-center text-[11px] font-black text-white shadow-md shadow-indigo-500/30">
+              N
+            </div>
+            <span className="text-xs font-bold tracking-tight text-white">
+              NexShell
+            </span>
+            <span className="hidden lg:inline text-[10px] font-mono text-slate-400">
+              v{appVersion}
+            </span>
+          </button>
+
+          {/* Back to Dashboard pill when immersed in an active SSH/RDP/SFTP session */}
+          {!showFloatingDock && (
+            <div className="pl-1 pr-2 no-drag shrink-0">
+              <GlassButton
+                size="sm"
+                icon={<LayoutGrid />}
+                iconPosition="start"
+                onClick={() => setNav("hosts")}
+                title="Back to Hosts & Dock (⌘1)"
               >
-                {tab.kind === "rdp" ? (
-                  <Monitor className="w-3 h-3 text-purple-400 shrink-0" />
-                ) : tab.kind === "sftp" ? (
-                  <FolderOpen className="w-3 h-3 text-sky-400 shrink-0" />
-                ) : (
-                  <Terminal className="w-3 h-3 text-emerald-400 shrink-0" />
-                )}
-                <span className="truncate flex-1">{tab.title}</span>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeTab(tab.id);
-                  }}
-                  className="opacity-50 group-hover:opacity-100 hover:text-rose-400 p-0.5 rounded"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            );
-          })}
-          <button
-            onClick={openLocalTerminal}
-            title="New Local Terminal (Cmd/Ctrl+T)"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-400 hover:bg-slate-800/60 transition shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Right Quick Controls */}
-        <div className="flex items-center gap-2 px-3 no-drag shrink-0">
-          <button
-            onClick={() => setShowPalette(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#121722] hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-400 transition"
-          >
-            <Search className="w-3 h-3" />
-            <span className="hidden md:inline">Quick Connect</span>
-            <kbd className="text-[9px] font-mono px-1 rounded bg-slate-800 text-slate-500">
-              ⌘K
-            </kbd>
-          </button>
-          {vaultStatus.hasMasterPassword && (
-            <button
-              onClick={async () => {
-                await api.vaultLock();
-                setVault(null);
-                setVaultStatus({ ...vaultStatus, locked: true });
-              }}
-              title="Lock Vault"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 transition"
-            >
-              <Lock className="w-3.5 h-3.5" />
-            </button>
+                Hub
+              </GlassButton>
+            </div>
           )}
-        </div>
-      </header>
 
-      {/* Serverless GitHub Releases Update Notification Banner */}
-      {showUpdateBanner && updateInfo?.updateAvailable && (
-        <UpdateBanner
-          updateInfo={updateInfo}
-          progress={updateProgress}
-          installing={installingUpdate}
-          onInstall={handleInstallUpdate}
-          onSkip={handleSkipUpdate}
-          onDismiss={() => setShowUpdateBanner(false)}
-        />
-      )}
+          {/* Open Session Tabs Strip */}
+          <div className="flex-1 flex items-center gap-1.5 overflow-x-auto h-full px-2 no-drag">
+            {tabs.map((tab) => {
+              const isActive = nav === "workspace" && activeTabId === tab.id;
+              return (
+                <div
+                  key={tab.id}
+                  onClick={() => {
+                    setActiveTabId(tab.id);
+                    setNav("workspace");
+                  }}
+                  className={`group flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] max-w-[205px] cursor-pointer transition border ${
+                    isActive
+                      ? "bg-white/[0.13] border-white/25 text-white shadow-sm"
+                      : "bg-white/[0.03] border-white/[0.06] text-slate-300/80 hover:bg-white/[0.08] hover:text-white"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      tab.status === "connected"
+                        ? tab.kind === "rdp"
+                          ? "bg-purple-400"
+                          : "bg-emerald-400"
+                        : tab.status === "connecting"
+                        ? "bg-amber-400 animate-pulse"
+                        : "bg-rose-400"
+                    }`}
+                  />
+                  {tab.kind === "rdp" ? (
+                    <Monitor className="w-3 h-3 text-purple-300 shrink-0" />
+                  ) : tab.kind === "sftp" ? (
+                    <FolderOpen className="w-3 h-3 text-sky-300 shrink-0" />
+                  ) : (
+                    <Terminal className="w-3 h-3 text-emerald-300 shrink-0" />
+                  )}
+                  <span className="truncate flex-1 font-medium">{tab.title}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTab(tab.id);
+                    }}
+                    className="opacity-55 group-hover:opacity-100 hover:text-rose-300 p-0.5 rounded-full transition"
+                    aria-label={`Close ${tab.title}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
 
-      {/* Main Body: Compact Left Rail + Active Content */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        <aside className="w-16 sm:w-[74px] bg-[#090c12] border-r border-slate-800/80 flex flex-col items-center py-3 gap-1.5 shrink-0">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = nav === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setNav(item.id)}
-                className={`relative w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition ${
-                  active
-                    ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/35"
-                    : "text-slate-500 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="text-[9px] font-medium">{item.label}</span>
-                {item.badge !== undefined && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white text-[9px] font-bold flex items-center justify-center">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <div className="flex-1" />
-          <div className="text-[9px] font-mono text-slate-600">v{appVersion}</div>
-        </aside>
+            <GlassButton
+              size="sm"
+              icon={<Plus />}
+              aria-label="New Local Terminal"
+              title="New Local Terminal (⌘T)"
+              onClick={openLocalTerminal}
+              className="w-8 !px-0 shrink-0"
+            />
+          </div>
+
+          {/* Right Quick Controls (≥ 8px gap between standalone GlassButtons) */}
+          <div className="flex items-center gap-2.5 px-3 no-drag shrink-0">
+            <GlassButton
+              size="sm"
+              icon={<Search />}
+              iconPosition="start"
+              onClick={() => setShowPalette(true)}
+            >
+              <span className="hidden md:inline">Quick Connect</span>
+              <span className="ml-1 text-[10px] font-mono opacity-65">⌘K</span>
+            </GlassButton>
+
+            {vaultStatus.hasMasterPassword && (
+              <GlassButton
+                size="sm"
+                icon={<Lock />}
+                aria-label="Lock Vault"
+                title="Lock Vault"
+                className="w-8 !px-0"
+                onClick={async () => {
+                  await api.vaultLock();
+                  setVault(null);
+                  setVaultStatus({ ...vaultStatus, locked: true });
+                }}
+              />
+            )}
+          </div>
+        </header>
+
+        {/* Serverless GitHub Releases Update Notification Banner */}
+        {showUpdateBanner && updateInfo?.updateAvailable && (
+          <UpdateBanner
+            updateInfo={updateInfo}
+            progress={updateProgress}
+            installing={installingUpdate}
+            onInstall={handleInstallUpdate}
+            onSkip={handleSkipUpdate}
+            onDismiss={() => setShowUpdateBanner(false)}
+          />
+        )}
 
         {/* Main Viewport — Keep Workspace Tabs mounted so SSH/RDP sessions stay alive! */}
-        <main className="flex-1 min-w-0 min-h-0 relative overflow-hidden">
+        <main className="relative z-10 flex-1 min-w-0 min-h-0 overflow-hidden">
           {nav === "hosts" && (
             <HostsView
               hosts={vault.hosts}
@@ -668,6 +764,8 @@ export default function App() {
               settings={vault.settings}
               vaultStatus={vaultStatus}
               appVersion={appVersion}
+              glassSurface={glassSurface}
+              onGlassSurfaceChange={handleSurfaceChange}
               checkingUpdate={checkingUpdate}
               updateResult={settingsUpdateResult}
               onSaveSettings={handleSaveSettings}
@@ -690,23 +788,40 @@ export default function App() {
             }`}
           >
             {tabs.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs gap-3">
-                <Layers className="w-10 h-10 text-slate-600" />
-                <p>No active sessions. Connect to a host or start a local shell.</p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setNav("hosts")}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold"
-                  >
-                    Browse Hosts
-                  </button>
-                  <button
-                    onClick={openLocalTerminal}
-                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 font-medium"
-                  >
-                    Local Shell
-                  </button>
-                </div>
+              <div className="h-full flex items-center justify-center p-6 pb-28">
+                <GlassCard className="w-full max-w-md rounded-[30px] p-7 text-center space-y-4">
+                  <div className="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+                    <Layers className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-semibold text-white">
+                      No Active Sessions
+                    </h2>
+                    <p className="text-xs text-slate-300/80 mt-1 leading-relaxed">
+                      Connect to any saved SSH or Windows RDP server, or launch an instant Local Shell tab.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-center gap-3 pt-1">
+                    <GlassButton
+                      material="tinted"
+                      size="md"
+                      className="bg-indigo-500 text-white"
+                      icon={<Server />}
+                      iconPosition="start"
+                      onClick={() => setNav("hosts")}
+                    >
+                      Browse Hosts
+                    </GlassButton>
+                    <GlassButton
+                      size="md"
+                      icon={<Terminal />}
+                      iconPosition="start"
+                      onClick={openLocalTerminal}
+                    >
+                      Local Shell
+                    </GlassButton>
+                  </div>
+                </GlassCard>
               </div>
             ) : (
               tabs.map((tab) => {
@@ -748,65 +863,63 @@ export default function App() {
             )}
           </div>
         </main>
-      </div>
 
-      {/* Modals */}
-      {editingHost && (
-        <HostModal
-          initial={editingHost}
-          allHosts={vault.hosts}
-          sshKeys={vault.sshKeys}
-          identities={vault.identities}
-          onSave={handleSaveHost}
-          onClose={() => setEditingHost(null)}
-        />
-      )}
-
-      {showPalette && (
-        <CommandPalette
-          hosts={vault.hosts}
-          snippets={vault.snippets}
-          onConnectHost={openHostConnection}
-          onOpenSftp={(h) => openSftpTab(h)}
-          onOpenLocalTerminal={openLocalTerminal}
-          onRunSnippet={handleRunSnippet}
-          onQuickConnect={handleQuickConnect}
-          onClose={() => setShowPalette(false)}
-        />
-      )}
-
-      {hostKeyPrompt && (
-        <HostKeyModal
-          prompt={hostKeyPrompt}
-          onDecision={async (accept) => {
-            await api.sshRespondHostKey(hostKeyPrompt.requestId, accept);
-            setHostKeyPrompt(null);
-          }}
-        />
-      )}
-
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`px-4 py-2.5 rounded-xl border shadow-2xl text-xs backdrop-blur-md ${
-              t.type === "error"
-                ? "bg-rose-950/95 border-rose-500/50 text-rose-100"
-                : t.type === "success"
-                ? "bg-emerald-950/95 border-emerald-500/50 text-emerald-100"
-                : t.type === "warning"
-                ? "bg-amber-950/95 border-amber-500/50 text-amber-100"
-                : "bg-[#151c2c]/95 border-slate-700 text-slate-100"
-            }`}
-          >
-            <div className="font-semibold">{t.title}</div>
-            {t.detail && (
-              <div className="text-[11px] opacity-80 mt-0.5 break-all">{t.detail}</div>
-            )}
+        {/* Floating Apple Liquid Glass Navigation Dock */}
+        {showFloatingDock && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
+            <GlassTabBar<NavSection>
+              aria-label="Primary navigation"
+              items={tabBarItems}
+              value={nav}
+              onValueChange={(next) => setNav(next)}
+              className="pointer-events-auto"
+              style={
+                {
+                  "--tab-bar-accent": "#93c5fd",
+                } as React.CSSProperties
+              }
+            />
           </div>
-        ))}
+        )}
+
+        {/* Modals */}
+        {editingHost && (
+          <HostModal
+            initial={editingHost}
+            allHosts={vault.hosts}
+            sshKeys={vault.sshKeys}
+            identities={vault.identities}
+            onSave={handleSaveHost}
+            onClose={() => setEditingHost(null)}
+          />
+        )}
+
+        {showPalette && (
+          <CommandPalette
+            hosts={vault.hosts}
+            snippets={vault.snippets}
+            onConnectHost={openHostConnection}
+            onOpenSftp={(h) => openSftpTab(h)}
+            onOpenLocalTerminal={openLocalTerminal}
+            onRunSnippet={handleRunSnippet}
+            onQuickConnect={handleQuickConnect}
+            onClose={() => setShowPalette(false)}
+          />
+        )}
+
+        {hostKeyPrompt && (
+          <HostKeyModal
+            prompt={hostKeyPrompt}
+            onDecision={async (accept) => {
+              await api.sshRespondHostKey(hostKeyPrompt.requestId, accept);
+              setHostKeyPrompt(null);
+            }}
+          />
+        )}
+
+        {/* Official Liquid Glass Toaster */}
+        <GlassToaster side="top" align="end" offset={16} title="NexShell" />
       </div>
-    </div>
+    </GlassSurfaceProvider>
   );
 }

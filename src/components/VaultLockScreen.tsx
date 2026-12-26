@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import { Lock, ShieldCheck } from "lucide-react";
+import { KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { AmbientBackdrop } from "./AmbientBackdrop";
+import { GlassActionButton, GlassCard } from "./liquid-glass";
+import { GlassInput } from "./liquid-glass/glass-input";
 
 interface Props {
   onUnlock: (password: string) => Promise<void>;
@@ -8,62 +11,87 @@ interface Props {
 export const VaultLockScreen: React.FC<Props> = ({ onUnlock }) => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!password) return;
-    setLoading(true);
+  const attemptUnlock = async () => {
+    if (!password) {
+      setError("Please enter your master password.");
+      throw new Error("Empty password");
+    }
     setError(null);
     try {
       await onUnlock(password);
     } catch (err) {
       setError(String(err));
-    } finally {
-      setLoading(false);
+      throw err;
     }
   };
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-[#0b0e14] p-6">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm bg-[#111622] border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4 text-center"
+    <div className="relative h-screen w-screen flex items-center justify-center p-6 overflow-hidden">
+      <AmbientBackdrop />
+
+      <GlassCard
+        surface="hybrid"
+        className="relative z-10 w-full max-w-md rounded-[32px] p-7 text-center"
       >
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-          <Lock className="w-7 h-7" />
-        </div>
-        <div>
-          <h1 className="text-lg font-bold text-white">NexShell Vault Locked</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Enter your master password to decrypt hosts, SSH keys, and RDP credentials.
-          </p>
-        </div>
-
-        <input
-          type="password"
-          autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Master Password"
-          className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0e14] border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
-        />
-
-        {error && (
-          <div className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold transition"
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            attemptUnlock().catch(() => {});
+          }}
+          className="space-y-5"
         >
-          <ShieldCheck className="w-4 h-4" />
-          {loading ? "Decrypting (Argon2id)..." : "Unlock Vault"}
-        </button>
-      </form>
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[22px] bg-gradient-to-br from-sky-400/25 via-indigo-500/25 to-purple-500/30 border border-white/20 text-indigo-300 shadow-lg">
+            <Lock className="w-7 h-7" />
+          </div>
+
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-white">
+              NexShell Vault Locked
+            </h1>
+            <p className="text-xs text-slate-300/80 mt-1.5 leading-relaxed">
+              Enter your master password to decrypt hosts, SSH keys, and RDP credentials with Argon2id + AES-256-GCM.
+            </p>
+          </div>
+
+          <GlassInput
+            type="password"
+            size="lg"
+            autoFocus
+            value={password}
+            onValueChange={(val) => {
+              setPassword(val);
+              if (error) setError(null);
+            }}
+            start={<KeyRound />}
+            placeholder="Master Password"
+            clearLabel="Clear password"
+            className="!w-full"
+          />
+
+          {error && (
+            <div className="text-xs text-rose-200 bg-rose-500/18 border border-rose-400/35 rounded-2xl px-3.5 py-2.5 text-left">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-center pt-1">
+            <GlassActionButton
+              material="tinted"
+              size="lg"
+              className="w-full bg-indigo-500 text-white"
+              pendingLabel="Decrypting..."
+              successLabel="Unlocked"
+              errorLabel="Try Again"
+              icon={<ShieldCheck />}
+              onAction={attemptUnlock}
+              resetAfter={1800}
+            >
+              Unlock Vault
+            </GlassActionButton>
+          </div>
+        </form>
+      </GlassCard>
     </div>
   );
 };

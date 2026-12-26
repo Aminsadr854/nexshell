@@ -28,6 +28,13 @@ import {
   encodeUtf8ToBase64,
   TERMINAL_THEMES,
 } from "../api";
+import {
+  GlassBadge,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from "./liquid-glass";
 import type {
   AppSettings,
   HostEntry,
@@ -357,150 +364,155 @@ export const TerminalTab: React.FC<Props> = ({
       : 0;
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0d111a]">
+    <div className="flex flex-col h-full w-full bg-[#090d17]">
       {/* Terminal Session Sub-Toolbar */}
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#111622] border-b border-slate-800/80 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2 nx-header text-xs shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
             className={`inline-block w-2 h-2 rounded-full shrink-0 ${
               tab.status === "connected"
-                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
                 : tab.status === "connecting"
                 ? "bg-amber-400 animate-pulse"
                 : "bg-rose-500"
             }`}
           />
-          <span className="font-medium text-slate-200 truncate">{tab.title}</span>
+          <span className="font-semibold text-white truncate">{tab.title}</span>
           {tab.subtitle && (
-            <span className="text-slate-500 truncate hidden sm:inline">{tab.subtitle}</span>
+            <span className="text-slate-400 font-mono text-[11px] truncate hidden sm:inline">
+              {tab.subtitle}
+            </span>
           )}
           {tab.broadcast && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
-              <Radio className="w-3 h-3" /> BROADCAST
-            </span>
+            <GlassBadge className="bg-amber-500 text-neutral-950 shrink-0">
+              SYNC
+            </GlassBadge>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2 shrink-0">
           {tab.kind === "ssh" && tab.host && onOpenSftp && (
-            <button
+            <GlassButton
+              size="sm"
+              material="tinted"
+              icon={<FolderOpen />}
+              iconPosition="start"
               onClick={() => onOpenSftp(tab.host!, tab.sessionId)}
               title="Open SFTP File Manager for this host"
-              className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-sky-400 transition"
+              className="bg-sky-600 text-white"
             >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">SFTP</span>
-            </button>
+              SFTP
+            </GlassButton>
           )}
-          {tab.kind === "ssh" && (
-            <>
-              <button
-                onClick={() => onToggleBroadcast(tab.id)}
-                title="Broadcast keystrokes to all broadcast-enabled SSH tabs"
-                className={`p-1 rounded transition ${
-                  tab.broadcast
-                    ? "bg-amber-500/20 text-amber-300"
-                    : "hover:bg-slate-800 text-slate-400"
-                }`}
-              >
-                <Radio className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setShowTelemetry((v) => !v)}
-                title="Toggle live server telemetry (CPU/RAM/Disk)"
-                className={`p-1 rounded transition ${
-                  showTelemetry
-                    ? "bg-indigo-500/20 text-indigo-300"
-                    : "hover:bg-slate-800 text-slate-400"
-                }`}
-              >
-                <Activity className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
-          <button
-            onClick={() => setShowSearch((v) => !v)}
-            title="Search in terminal (Cmd/Ctrl+F)"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          >
-            <Search className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setFontSize((s) => Math.max(9, s - 1))}
-            title="Decrease font size"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setFontSize((s) => Math.min(26, s + 1))}
-            title="Increase font size"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleSaveLog}
-            title="Export session log (.log)"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => termRef.current?.clear()}
-            title="Clear terminal buffer"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setReconnectTick((t) => t + 1)}
-            title="Reconnect session"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-emerald-400 transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
+
+          <GlassButtonGroup size="sm" aria-label="Terminal controls">
+            {tab.kind === "ssh" && (
+              <>
+                <GlassButtonGroupItem
+                  onClick={() => onToggleBroadcast(tab.id)}
+                  title="Broadcast keystrokes to all broadcast-enabled SSH tabs"
+                  aria-label="Toggle broadcast input"
+                  className={tab.broadcast ? "text-amber-300" : ""}
+                >
+                  <Radio />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupItem
+                  onClick={() => setShowTelemetry((v) => !v)}
+                  title="Toggle live server telemetry (CPU/RAM/Disk)"
+                  aria-label="Toggle telemetry"
+                  className={showTelemetry ? "text-indigo-300" : ""}
+                >
+                  <Activity />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+              </>
+            )}
+            <GlassButtonGroupItem
+              onClick={() => setShowSearch((v) => !v)}
+              title="Search in terminal"
+              aria-label="Search terminal"
+            >
+              <Search />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => setFontSize((s) => Math.max(9, s - 1))}
+              title="Decrease font size"
+              aria-label="Decrease font size"
+            >
+              <ZoomOut />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => setFontSize((s) => Math.min(26, s + 1))}
+              title="Increase font size"
+              aria-label="Increase font size"
+            >
+              <ZoomIn />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              onClick={handleSaveLog}
+              title="Export session log (.log)"
+              aria-label="Export session log"
+            >
+              <Download />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => termRef.current?.clear()}
+              title="Clear terminal buffer"
+              aria-label="Clear terminal"
+            >
+              <Trash2 />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              onClick={() => setReconnectTick((t) => t + 1)}
+              title="Reconnect session"
+              aria-label="Reconnect session"
+              className="text-emerald-300"
+            >
+              <RefreshCw />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
       </div>
 
       {/* Live Remote Server Telemetry Bar */}
       {showTelemetry && telemetry && (
-        <div className="flex flex-wrap items-center gap-4 px-3 py-1 bg-[#0e1420] border-b border-slate-800/70 text-[11px] text-slate-400">
-          <div className="flex items-center gap-1.5 text-slate-300 font-medium">
-            <span className="text-indigo-400">{telemetry.hostname}</span>
-            <span className="text-slate-600">•</span>
-            <span className="truncate max-w-[200px]">{telemetry.osName}</span>
+        <div className="flex flex-wrap items-center gap-4 px-3.5 py-1.5 bg-white/[0.03] border-b border-white/[0.08] text-[11px] text-slate-300">
+          <div className="flex items-center gap-1.5 text-white font-medium">
+            <span className="text-sky-300">{telemetry.hostname}</span>
+            <span className="text-slate-500">•</span>
+            <span className="truncate max-w-[200px] text-slate-300">{telemetry.osName}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <Cpu className="w-3.5 h-3.5 text-sky-400" />
-            <span>CPU</span>
-            <span className="text-slate-200 font-mono">{telemetry.cpuPercent.toFixed(1)}%</span>
+            <span className="text-slate-400">CPU</span>
+            <span className="text-white font-mono">{telemetry.cpuPercent.toFixed(1)}%</span>
           </div>
           <div className="flex items-center gap-1.5">
             <MemoryStick className="w-3.5 h-3.5 text-purple-400" />
-            <span>RAM</span>
-            <span className="text-slate-200 font-mono">
+            <span className="text-slate-400">RAM</span>
+            <span className="text-white font-mono">
               {telemetry.memUsedMb}/{telemetry.memTotalMb} MB ({memPct}%)
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Disk /</span>
-            <span className="text-slate-200 font-mono">
+            <span className="text-slate-400">Disk /</span>
+            <span className="text-white font-mono">
               {telemetry.diskUsedGb.toFixed(1)}/{telemetry.diskTotalGb.toFixed(1)} GB (
               {telemetry.diskPercent.toFixed(0)}%)
             </span>
           </div>
           {telemetry.loadAvg && (
             <div className="hidden lg:flex items-center gap-1">
-              <span>Load:</span>
-              <span className="text-slate-300 font-mono">{telemetry.loadAvg}</span>
+              <span className="text-slate-400">Load:</span>
+              <span className="text-white font-mono">{telemetry.loadAvg}</span>
             </div>
           )}
           {telemetry.uptime && (
             <div className="hidden xl:flex items-center gap-1 ml-auto">
-              <span>Up:</span>
-              <span className="text-slate-300 truncate max-w-[180px]">{telemetry.uptime}</span>
+              <span className="text-slate-400">Up:</span>
+              <span className="text-slate-200 truncate max-w-[180px]">{telemetry.uptime}</span>
             </div>
           )}
         </div>
@@ -508,8 +520,8 @@ export const TerminalTab: React.FC<Props> = ({
 
       {/* Terminal Search Overlay */}
       {showSearch && (
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-[#161c2c] border-b border-indigo-500/30 text-xs">
-          <Search className="w-3.5 h-3.5 text-indigo-400" />
+        <div className="flex items-center gap-2 px-3.5 py-2 bg-indigo-950/50 border-b border-indigo-400/30 text-xs">
+          <Search className="w-3.5 h-3.5 text-sky-300" />
           <input
             autoFocus
             value={searchQuery}
@@ -527,29 +539,26 @@ export const TerminalTab: React.FC<Props> = ({
               }
             }}
             placeholder="Search terminal output (Enter: next, Shift+Enter: prev)"
-            className="flex-1 bg-transparent text-slate-200 placeholder-slate-500 focus:outline-none"
+            className="flex-1 bg-transparent text-white placeholder-slate-400 focus:outline-none"
           />
-          <button
-            onClick={() => searchRef.current?.findPrevious(searchQuery)}
-            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
-          >
-            Prev
-          </button>
-          <button
-            onClick={() => searchRef.current?.findNext(searchQuery)}
-            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
-          >
-            Next
-          </button>
-          <button
-            onClick={() => {
-              setShowSearch(false);
-              termRef.current?.focus();
-            }}
-            className="p-0.5 rounded hover:bg-slate-800 text-slate-400"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <GlassButtonGroup size="sm" aria-label="Search navigation">
+            <GlassButtonGroupItem onClick={() => searchRef.current?.findPrevious(searchQuery)}>
+              Prev
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem onClick={() => searchRef.current?.findNext(searchQuery)}>
+              Next
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              aria-label="Close search"
+              onClick={() => {
+                setShowSearch(false);
+                termRef.current?.focus();
+              }}
+            >
+              <X />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
       )}
 

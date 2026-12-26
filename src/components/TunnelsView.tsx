@@ -15,13 +15,20 @@ import type {
   PortForwardRule,
   TunnelKind,
 } from "../types";
+import { GlassButton, GlassCard } from "./liquid-glass";
+import { GlassInput } from "./liquid-glass/glass-input";
+import { GlassSelect } from "./liquid-glass/glass-select";
 
 interface Props {
   rules: PortForwardRule[];
   hosts: HostEntry[];
   onSaveRule: (rule: PortForwardRule) => void;
   onDeleteRule: (ruleId: string) => void;
-  onNotify: (type: "info" | "success" | "error" | "warning", title: string, detail?: string) => void;
+  onNotify: (
+    type: "info" | "success" | "error" | "warning",
+    title: string,
+    detail?: string
+  ) => void;
 }
 
 export const TunnelsView: React.FC<Props> = ({
@@ -95,35 +102,43 @@ export const TunnelsView: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#0b0e14] overflow-hidden">
-      <div className="px-6 py-4 border-b border-slate-800/80 bg-[#0d111a]/70 flex items-center justify-between gap-3">
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="px-6 py-4 nx-header flex items-center justify-between gap-3 shrink-0">
         <div>
           <h1 className="text-lg font-bold text-white tracking-tight">
             SSH Port Forwarding & SOCKS5 Tunnels
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-300/75 mt-0.5">
             Local (-L), Remote (-R), and Dynamic SOCKS5 (-D) tunnels with live traffic counters
           </p>
         </div>
-        <button
+        <GlassButton
+          material="tinted"
+          size="md"
+          icon={<Plus />}
+          iconPosition="start"
           onClick={openNewRule}
           disabled={sshHosts.length === 0}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold transition"
+          className="bg-indigo-600 text-white"
         >
-          <Plus className="w-3.5 h-3.5" /> New Tunnel
-        </button>
+          New Tunnel
+        </GlassButton>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-4">
+      <div className="flex-1 overflow-y-auto p-6 pb-28">
         {rules.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-16">
-            <div className="w-16 h-16 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400 mb-4">
-              <Network className="w-8 h-8" />
-            </div>
-            <h2 className="text-base font-semibold text-white">No tunnels configured</h2>
-            <p className="text-xs text-slate-400 mt-1 max-w-md">
-              Forward internal databases, web dashboards, or spin up an encrypted SOCKS5 proxy through any SSH bastion host.
-            </p>
+          <div className="h-full flex items-center justify-center py-10">
+            <GlassCard className="w-full max-w-md rounded-[30px] p-8 text-center">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-sky-300 mb-4">
+                <Network className="w-8 h-8" />
+              </div>
+              <h2 className="text-base font-semibold text-white">
+                No tunnels configured
+              </h2>
+              <p className="text-xs text-slate-300/80 mt-1.5 leading-relaxed">
+                Forward internal databases, web dashboards, or spin up an encrypted SOCKS5 proxy through any SSH bastion host.
+              </p>
+            </GlassCard>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -133,22 +148,24 @@ export const TunnelsView: React.FC<Props> = ({
               return (
                 <div
                   key={rule.id}
-                  className={`bg-[#111622] border rounded-2xl p-4 space-y-3 transition ${
-                    active ? "border-emerald-500/50" : "border-slate-800"
+                  className={`nx-panel nx-panel-hover rounded-[24px] p-4 space-y-3.5 ${
+                    active ? "!border-emerald-400/50" : ""
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`w-2 h-2 rounded-full ${
-                            active ? "bg-emerald-400 animate-pulse" : "bg-slate-600"
+                          className={`w-2.5 h-2.5 rounded-full ${
+                            active
+                              ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)] animate-pulse"
+                              : "bg-slate-600"
                           }`}
                         />
                         <h3 className="text-sm font-semibold text-white truncate">
                           {rule.name}
                         </h3>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-indigo-500/15 text-indigo-300">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] uppercase font-bold bg-indigo-400/20 text-indigo-200 border border-indigo-400/30">
                           {rule.kind === "local"
                             ? "-L Local"
                             : rule.kind === "remote"
@@ -156,63 +173,61 @@ export const TunnelsView: React.FC<Props> = ({
                             : "-D SOCKS5"}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="text-xs text-slate-300/75 mt-1">
                         via{" "}
-                        <span className="text-slate-200 font-medium">
+                        <span className="text-white font-medium">
                           {host ? `${host.name} (${host.hostname})` : "Missing host"}
                         </span>
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <GlassButton
+                        material="tinted"
+                        size="sm"
                         disabled={busyRule === rule.id}
+                        icon={active ? <Square /> : <Play />}
+                        iconPosition="start"
                         onClick={() => handleToggleTunnel(rule)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        className={
                           active
-                            ? "bg-rose-600/90 hover:bg-rose-500 text-white"
-                            : "bg-emerald-600/90 hover:bg-emerald-500 text-white"
-                        }`}
+                            ? "bg-rose-600 text-white"
+                            : "bg-emerald-600 text-white"
+                        }
                       >
-                        {active ? (
-                          <>
-                            <Square className="w-3 h-3" /> Stop
-                          </>
-                        ) : (
-                          <>
-                            <Play className="w-3 h-3" /> Start
-                          </>
-                        )}
-                      </button>
-                      <button
+                        {active ? "Stop" : "Start"}
+                      </GlassButton>
+                      <GlassButton
+                        size="sm"
+                        icon={<Trash2 />}
+                        aria-label={`Delete ${rule.name}`}
                         onClick={() => onDeleteRule(rule.id)}
-                        className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        className="w-8 !px-0 text-rose-300"
+                      />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs font-mono bg-[#0b0e14] border border-slate-800/80 rounded-xl px-3 py-2 text-slate-300">
+                  <div className="flex items-center gap-2 text-xs font-mono bg-black/35 border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-slate-200">
                     <span>
                       {rule.bindAddress}:{rule.bindPort}
                     </span>
                     {rule.kind !== "dynamic" && (
                       <>
-                        <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <ArrowRightLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="text-sky-300">
                           {rule.targetHost}:{rule.targetPort}
                         </span>
                       </>
                     )}
                     {rule.kind === "dynamic" && (
-                      <span className="ml-auto text-emerald-400 text-[10px]">
+                      <span className="ml-auto text-emerald-300 text-[10px] font-semibold">
                         SOCKS5 Proxy
                       </span>
                     )}
                   </div>
 
                   {active && (
-                    <div className="flex items-center gap-4 text-[11px] font-mono text-emerald-300/90">
+                    <div className="flex items-center gap-4 text-[11px] font-mono text-emerald-300">
                       <span>Conns: {active.activeConnections}</span>
                       <span>TX: {formatBytes(active.bytesTx)}</span>
                       <span>RX: {formatBytes(active.bytesRx)}</span>
@@ -227,146 +242,163 @@ export const TunnelsView: React.FC<Props> = ({
 
       {/* Create Tunnel Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!editing.hostId) return;
-              onSaveRule({
-                ...editing,
-                name:
-                  editing.name.trim() ||
-                  `${editing.kind.toUpperCase()} :${editing.bindPort}`,
-              });
-              setEditing(null);
-            }}
-            className="w-full max-w-md bg-[#111622] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden text-xs"
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4">
+          <GlassCard
+            surface="liquid"
+            blur={12}
+            tint={0.72}
+            className="w-full max-w-lg rounded-[32px] p-0 overflow-visible"
           >
-            <div className="flex items-center justify-between px-5 py-3.5 bg-[#151c2c] border-b border-slate-800">
-              <h3 className="text-sm font-semibold text-white">New Port Forward Rule</h3>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="p-1 rounded hover:bg-slate-800 text-slate-400"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3">
-              <div>
-                <label className="block text-slate-400 mb-1">Rule Name</label>
-                <input
-                  value={editing.name}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  placeholder="e.g. Prod PostgreSQL Tunnel"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
-                />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!editing.hostId) return;
+                onSaveRule({
+                  ...editing,
+                  name:
+                    editing.name.trim() ||
+                    `${editing.kind.toUpperCase()} :${editing.bindPort}`,
+                });
+                setEditing(null);
+              }}
+              className="text-xs"
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <h3 className="text-sm font-semibold text-white">
+                  New Port Forward Rule
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="p-1.5 rounded-full hover:bg-white/10 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 mb-1">Tunnel Type</label>
-                  <select
+
+              <div className="p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-slate-300 font-medium">Rule Name</label>
+                  <GlassInput
+                    size="md"
+                    value={editing.name}
+                    onValueChange={(val) => setEditing({ ...editing, name: val })}
+                    placeholder="e.g. Prod PostgreSQL Tunnel"
+                    className="!w-full"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <GlassSelect
+                    label="Tunnel Type"
                     value={editing.kind}
-                    onChange={(e) =>
-                      setEditing({ ...editing, kind: e.target.value as TunnelKind })
-                    }
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
-                  >
-                    <option value="local">Local (-L)</option>
-                    <option value="remote">Remote (-R)</option>
-                    <option value="dynamic">Dynamic SOCKS5 (-D)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">SSH Host</label>
-                  <select
+                    onValueChange={(val) => {
+                      if (val) setEditing({ ...editing, kind: val as TunnelKind });
+                    }}
+                    options={[
+                      { value: "local", label: "Local (-L)" },
+                      { value: "remote", label: "Remote (-R)" },
+                      { value: "dynamic", label: "Dynamic SOCKS5 (-D)" },
+                    ]}
+                    className="!w-full"
+                  />
+
+                  <GlassSelect
+                    label="SSH Host"
                     value={editing.hostId}
-                    onChange={(e) => setEditing({ ...editing, hostId: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white"
-                  >
-                    {sshHosts.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <label className="block text-slate-400 mb-1">Bind Address</label>
-                  <input
-                    value={editing.bindAddress}
-                    onChange={(e) =>
-                      setEditing({ ...editing, bindAddress: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white font-mono"
+                    onValueChange={(val) => {
+                      if (val) setEditing({ ...editing, hostId: val });
+                    }}
+                    options={sshHosts.map((h) => ({
+                      value: h.id,
+                      label: h.name,
+                    }))}
+                    className="!w-full"
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">Bind Port</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={editing.bindPort}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        bindPort: parseInt(e.target.value, 10) || 8080,
-                      })
-                    }
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white font-mono"
-                  />
-                </div>
-              </div>
-              {editing.kind !== "dynamic" && (
+
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="col-span-2">
-                    <label className="block text-slate-400 mb-1">Target Host</label>
+                  <div className="col-span-2 space-y-1.5">
+                    <label className="block text-slate-300 font-medium">
+                      Bind Address
+                    </label>
                     <input
-                      value={editing.targetHost}
+                      value={editing.bindAddress}
                       onChange={(e) =>
-                        setEditing({ ...editing, targetHost: e.target.value })
+                        setEditing({ ...editing, bindAddress: e.target.value })
                       }
-                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white font-mono"
+                      className="w-full px-3 py-2.5 rounded-xl nx-field font-mono"
                     />
                   </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Target Port</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-slate-300 font-medium">Bind Port</label>
                     <input
                       type="number"
                       min={1}
                       max={65535}
-                      value={editing.targetPort}
+                      value={editing.bindPort}
                       onChange={(e) =>
                         setEditing({
                           ...editing,
-                          targetPort: parseInt(e.target.value, 10) || 80,
+                          bindPort: parseInt(e.target.value, 10) || 8080,
                         })
                       }
-                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-slate-700 text-white font-mono"
+                      className="w-full px-3 py-2.5 rounded-xl nx-field font-mono"
                     />
                   </div>
                 </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2 px-5 py-3.5 bg-[#151c2c] border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-              >
-                Save Rule
-              </button>
-            </div>
-          </form>
+
+                {editing.kind !== "dynamic" && (
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-2 space-y-1.5">
+                      <label className="block text-slate-300 font-medium">
+                        Target Host
+                      </label>
+                      <input
+                        value={editing.targetHost}
+                        onChange={(e) =>
+                          setEditing({ ...editing, targetHost: e.target.value })
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl nx-field font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-slate-300 font-medium">
+                        Target Port
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={editing.targetPort}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            targetPort: parseInt(e.target.value, 10) || 80,
+                          })
+                        }
+                        className="w-full px-3 py-2.5 rounded-xl nx-field font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2.5 px-6 py-4 border-t border-white/10">
+                <GlassButton size="md" onClick={() => setEditing(null)}>
+                  Cancel
+                </GlassButton>
+                <GlassButton
+                  type="submit"
+                  material="tinted"
+                  size="md"
+                  className="bg-indigo-600 text-white"
+                >
+                  Save Rule
+                </GlassButton>
+              </div>
+            </form>
+          </GlassCard>
         </div>
       )}
     </div>
