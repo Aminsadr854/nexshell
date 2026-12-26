@@ -10,19 +10,22 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-latest
-            args: --target aarch64-apple-darwin
+            target: aarch64-apple-darwin
+            bundles: dmg
             label: macos-arm64
           - platform: macos-latest
-            args: --target x86_64-apple-darwin
+            target: x86_64-apple-darwin
+            bundles: dmg
             label: macos-x64
           - platform: windows-latest
-            args: --target x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
             label: windows-x64
 
     runs-on: ${{ matrix.platform }}
@@ -36,12 +39,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.label == 'macos-arm64' && 'aarch64-apple-darwin' || (matrix.label == 'macos-x64' && 'x86_64-apple-darwin' || 'x86_64-pc-windows-msvc') }}
+          targets: ${{ matrix.target }}
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri bundle
+      - name: Build Tauri bundle (single clean installer per platform)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,38 +52,26 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: NexShell ${{ github.ref_name }}
-          releaseBody: See the assets below to download NexShell for macOS (Apple Silicon / Intel) and Windows.
+          releaseBody: |
+            ### Downloads
+            - **macOS (Apple Silicon / M1–M4):** `*_aarch64.dmg`
+            - **macOS (Intel):** `*_x64.dmg`
+            - **Windows (64-bit):** `*_x64-setup.exe`
+            - **Checksums:** `SHA256SUMS.txt`
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
-      - name: Package macOS .app.tar.gz for atomic auto-updates
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          APP_DIR=$(find src-tauri/target -maxdepth 6 -name "NexShell.app" -type d | head -n 1)
-          if [ -n "$APP_DIR" ]; then
-            OUT="NexShell-${{ github.ref_name }}-${{ matrix.label }}.app.tar.gz"
-            tar -czf "$OUT" -C "$(dirname "$APP_DIR")" "NexShell.app"
-            shasum -a 256 "$OUT" > "${OUT}.sha256"
-            gh release upload "${{ github.ref_name }}" "$OUT" "${OUT}.sha256" --clobber
-          fi
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Generate unified SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Windows SHA-256 checksums
-        if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          $files = Get-ChildItem -Path src-tauri/target -Recurse -Include *.exe,*.msi | Where-Object { $_.FullName -match 'bundle' }
-          if ($files) {
-            $lines = foreach ($f in $files) {
-              $h = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower()
-              "$h  $($f.Name)"
-            }
-            $out = "SHA256SUMS-${{ matrix.label }}.txt"
-            $lines | Out-File -Encoding ascii $out
-            gh release upload "${{ github.ref_name }}" $out --clobber
-          }
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          mkdir -p release-files
+          gh release download "${{ github.ref_name }}" -D release-files --pattern "*.dmg" --pattern "*.exe"
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          gh release upload "${{ github.ref_name }}" release-files/SHA256SUMS.txt --clobber

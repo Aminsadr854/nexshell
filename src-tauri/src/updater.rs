@@ -94,31 +94,28 @@ fn select_platform_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
         .collect();
 
     match plat {
-        "macos-arm64" => {
-            // Prefer .app.tar.gz for atomic self-update, then .dmg
-            lower_assets
-                .iter()
-                .find(|(_, n)| {
-                    (n.contains("aarch64") || n.contains("arm64")) && n.ends_with(".app.tar.gz")
-                })
-                .or_else(|| {
-                    lower_assets.iter().find(|(_, n)| {
-                        (n.contains("aarch64") || n.contains("arm64") || n.contains("universal"))
-                            && n.ends_with(".dmg")
-                    })
-                })
-                .or_else(|| lower_assets.iter().find(|(_, n)| n.ends_with(".dmg")))
-                .map(|(a, _)| *a)
-        }
-        "macos-x64" => lower_assets
+        "macos-arm64" => lower_assets
             .iter()
             .find(|(_, n)| {
-                (n.contains("x64") || n.contains("x86_64")) && n.ends_with(".app.tar.gz")
+                (n.contains("aarch64") || n.contains("arm64") || n.contains("universal"))
+                    && n.ends_with(".dmg")
             })
             .or_else(|| {
                 lower_assets.iter().find(|(_, n)| {
-                    (n.contains("x64") || n.contains("x86_64") || n.contains("universal"))
-                        && n.ends_with(".dmg")
+                    (n.contains("aarch64") || n.contains("arm64")) && n.ends_with(".app.tar.gz")
+                })
+            })
+            .or_else(|| lower_assets.iter().find(|(_, n)| n.ends_with(".dmg")))
+            .map(|(a, _)| *a),
+        "macos-x64" => lower_assets
+            .iter()
+            .find(|(_, n)| {
+                (n.contains("x64") || n.contains("x86_64") || n.contains("universal"))
+                    && n.ends_with(".dmg")
+            })
+            .or_else(|| {
+                lower_assets.iter().find(|(_, n)| {
+                    (n.contains("x64") || n.contains("x86_64")) && n.ends_with(".app.tar.gz")
                 })
             })
             .or_else(|| lower_assets.iter().find(|(_, n)| n.ends_with(".dmg")))
@@ -454,7 +451,83 @@ fn apply_downloaded_installer(file_path: &PathBuf, app: &AppHandle) -> Result<St
             }
         }
 
-        // Default macOS: open .dmg installer cleanly in Finder
+        if lower.ends_with(".dmg") {
+            // Mount DMG silently, copy NexShell.app atomically over the running .app, detach, and relaunch!
+            let current_exe = std::env::current_exe()?;
+            let current_app = current_exe
+                .ancestors()
+                .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+                .map(|p| p.to_path_buf());
+
+            if let Some(target_app) = current_app {
+                let mount_dir = file_path.parent().unwrap().join("dmg-mount");
+                let stage_dir = file_path.parent().unwrap().join("dmg-stage");
+                let _ = std::fs::remove_dir_all(&stage_dir);
+                std::fs::create_dir_all(&mount_dir)?;
+                std::fs::create_dir_all(&stage_dir)?;
+
+                let attach_ok = std::process::Command::new("hdiutil")
+                    .args([
+                        "attach",
+                        &file_path.to_string_lossy(),
+                        "-nobrowse",
+                        "-readonly",
+                        "-mountpoint",
+                        &mount_dir.to_string_lossy(),
+                    ])
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+
+                if attach_ok {
+                    let mounted_app = std::fs::read_dir(&mount_dir)?
+                        .filter_map(|e| e.ok())
+                        .map(|e| e.path())
+                        .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"));
+
+                    if let Some(src_app) = mounted_app {
+                        let staged_app = stage_dir.join(
+                            src_app
+                                .file_name()
+                                .unwrap_or_else(|| std::ffi::OsStr::new("NexShell.app")),
+                        );
+                        let copy_ok = std::process::Command::new("cp")
+                            .args([
+                                "-R",
+                                &src_app.to_string_lossy(),
+                                &staged_app.to_string_lossy(),
+                            ])
+                            .status()
+                            .map(|s| s.success())
+                            .unwrap_or(false);
+
+                        let _ = std::process::Command::new("hdiutil")
+                            .args(["detach", &mount_dir.to_string_lossy(), "-force"])
+                            .status();
+
+                        if copy_ok {
+                            let script = format!(
+                                "sleep 1; rm -rf '{dst}'; mv '{src}' '{dst}'; open -a '{dst}'",
+                                src = staged_app.display(),
+                                dst = target_app.display()
+                            );
+                            std::process::Command::new("/bin/sh")
+                                .arg("-c")
+                                .arg(script)
+                                .spawn()?;
+                            app.exit(0);
+                            return Ok("Applying update and restarting NexShell...".into());
+                        }
+                    } else {
+                        let _ = std::process::Command::new("hdiutil")
+                            .args(["detach", &mount_dir.to_string_lossy(), "-force"])
+                            .status();
+                    }
+                }
+            }
+        }
+
+        // Fallback macOS: open .dmg installer cleanly in Finder
         std::process::Command::new("open").arg(file_path).spawn()?;
         return Ok(format!(
             "Installer opened ({}). Drag NexShell to Applications to complete update.",
@@ -497,19 +570,19 @@ mod tests {
     fn selects_matching_platform_asset() {
         let assets = vec![
             GitHubAsset {
-                name: "NexShell-v1.0.1-macos-arm64.app.tar.gz".into(),
+                name: "NexShell_1.1.0_aarch64.dmg".into(),
                 url: "https://api.github.com/a1".into(),
                 browser_download_url: "https://github.com/a1".into(),
                 size: 100,
             },
             GitHubAsset {
-                name: "NexShell-v1.0.1-macos-x64.app.tar.gz".into(),
+                name: "NexShell_1.1.0_x64.dmg".into(),
                 url: "https://api.github.com/a2".into(),
                 browser_download_url: "https://github.com/a2".into(),
                 size: 100,
             },
             GitHubAsset {
-                name: "NexShell_1.0.1_x64-setup.exe".into(),
+                name: "NexShell_1.1.0_x64-setup.exe".into(),
                 url: "https://api.github.com/a3".into(),
                 browser_download_url: "https://github.com/a3".into(),
                 size: 100,
@@ -517,9 +590,9 @@ mod tests {
         ];
         let picked = select_platform_asset(&assets).expect("should pick asset");
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        assert!(picked.name.contains("macos-arm64"));
+        assert!(picked.name.contains("aarch64.dmg"));
         #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-        assert!(picked.name.contains("macos-x64"));
+        assert!(picked.name.contains("x64.dmg"));
         #[cfg(target_os = "windows")]
         assert!(picked.name.ends_with(".exe"));
     }
